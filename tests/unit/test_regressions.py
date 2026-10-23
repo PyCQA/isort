@@ -3871,3 +3871,29 @@ def test_later_commented_from_import_keeps_its_comment(
     """A later statement for a module holds a single commented name and keeps the comment on it."""
     assert isort.code(source, config=config) == expected
     assert isort.code(expected, config=config) == expected
+
+
+def test_comment_kept_on_wrapped_import_aliased_to_its_own_name() -> None:
+    """The comment of an `X as X` import was dropped when the alias was on a line of
+    its own. isort itself wraps a long `X as X` import with a comment that way, so a
+    second run removed the comment and `--check` failed on isort's own output.
+    """
+    test_input = (
+        "from mypackage.config import ConfigurationManager as ConfigurationManager"
+        "  # pylint: disable=useless-import-alias\n"
+    )
+    expected_output = (
+        "from mypackage.config import \\\n"
+        "    ConfigurationManager as \\\n"
+        "    ConfigurationManager  # pylint: disable=useless-import-alias\n"
+    )
+    assert isort.code(test_input) == expected_output
+    assert isort.code(expected_output) == expected_output
+
+    expected_output = "from a import b as b  # comment\n"
+    assert isort.code("from a import b as \\\n    b  # comment\n") == expected_output
+    assert isort.code("from a import (b as\n    b)  # comment\n") == expected_output
+    assert (
+        isort.code("from a import b as \\\n    b  # comment\n", remove_redundant_aliases=True)
+        == "from a import b  # comment\n"
+    )
