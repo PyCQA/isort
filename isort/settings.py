@@ -863,20 +863,19 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
 
             config_parser = configparser.ConfigParser(strict=False)
             config_parser.read_file(config_file)
-        for section in sections:
-            if section.startswith("*.{") and section.endswith("}"):
-                extension = section[len("*.{") : -1]
-                for config_key in config_parser:
-                    if (
-                        config_key.startswith("*.{")
-                        and config_key.endswith("}")
-                        and extension
-                        in (text.strip() for text in config_key[len("*.{") : -1].split(","))
-                    ):
-                        settings.update(config_parser.items(config_key))
-
-            elif config_parser.has_section(section):
-                settings.update(config_parser.items(section))
+        if file_path.endswith(".editorconfig"):
+            for section in config_parser.sections():
+                if section.startswith("*.{") and section.endswith("}"):
+                    extensions = (ext.strip() for ext in section[3:-1].split(","))
+                    matches = any(f"*.{{{ext}}}" in sections for ext in extensions)
+                else:
+                    matches = section in sections
+                if matches:
+                    settings.update(config_parser.items(section))
+        else:
+            for section in sections:
+                if config_parser.has_section(section):
+                    settings.update(config_parser.items(section))
 
     if settings:
         settings["source"] = file_path
