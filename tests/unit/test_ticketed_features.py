@@ -1235,6 +1235,69 @@ def test_separate_packages_groups_same_configured_package() -> None:
     )
 
 
+def test_separate_packages_wildcard_groups_by_named_boundary() -> None:
+    """A wildcard known pattern groups at the depth it names, not per module.
+
+    ``acme_*`` names every top-level ``acme_`` package, so ``acme_client``'s
+    imports stay together with a boundary only between the configured
+    packages — exactly like the equivalent explicit list — instead of one
+    group per dotted name the wildcard also happens to match. A wildcard with
+    dots (``pkg.sub.*``) groups at the sub-package it names.
+    """
+    expected = (
+        "import acme_client.api.v1.groups\nimport acme_client.api.v1.users\n\n"
+        "import acme_tools.cli.list\n"
+    )
+    assert (
+        isort.code(
+            "import acme_client.api.v1.users\n"
+            "import acme_client.api.v1.groups\n"
+            "import acme_tools.cli.list\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_*"],
+        )
+        == expected
+    )
+    # The equivalent explicit list keeps the same grouping.
+    assert (
+        isort.code(
+            "import acme_client.api.v1.users\n"
+            "import acme_client.api.v1.groups\n"
+            "import acme_tools.cli.list\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_client", "acme_tools"],
+        )
+        == expected
+    )
+    # ``from ... import`` shows the same boundary.
+    assert (
+        isort.code(
+            "from acme_client.api.v1.users import User\n"
+            "from acme_client.api.v1.groups import Group\n"
+            "from acme_tools.cli.list import main\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_*"],
+        )
+        == (
+            "from acme_client.api.v1.groups import Group\n"
+            "from acme_client.api.v1.users import User\n\n"
+            "from acme_tools.cli.list import main\n"
+        )
+    )
+    # A wildcard naming a sub-package groups at that sub-package.
+    assert (
+        isort.code(
+            "import pkg.sub.mod.a\nimport pkg.sub.mod.b\nimport pkg.other\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["pkg.sub.*", "pkg"],
+        )
+        == (
+            "import pkg.other\n\n"
+            "import pkg.sub.mod.a\nimport pkg.sub.mod.b\n"
+        )
+    )
+
+
 def test_combine_as_with_comments_and_vertical_hang_2316() -> None:
     """Comments should still produce correct parentheses with multi_line_output=3.
     See: https://github.com/PyCQA/isort/issues/2316

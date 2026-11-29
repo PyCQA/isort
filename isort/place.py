@@ -61,19 +61,49 @@ def _known_pattern(name: str, config: Config) -> tuple[str, str] | None:
     return None
 
 
+def _literal_prefix(pattern_source: str) -> str:
+    """Returns the literal part of a known-pattern regex, before its first wildcard."""
+    body = pattern_source[1:] if pattern_source.startswith("^") else pattern_source
+    body = body[:-1] if body.endswith("$") else body
+    for index in range(len(body) - 1):
+        if body[index] == "." and body[index + 1] in "*?":
+            return body[:index]
+
+    return body
+
+
 def known_pattern_prefix(name: str, config: Config = DEFAULT_CONFIG) -> str | None:
     """Returns the longest dotted prefix of ``name`` matched by a configured known pattern.
 
     Unlike :func:`module_with_reason` this ignores which section the pattern
     points at and only reports the module prefix, so callers can group imports
     by the package boundary the user configured (e.g. ``pkg`` or ``pkg.sub``).
+
+    A wildcard pattern only groups up to the depth it names: ``acme_*`` says
+    every top-level ``acme_`` package is one package, so its imports group by
+    the top-level module rather than by the full dotted name the pattern also
+    happens to match (``pkg.sub.*`` groups at ``pkg.sub``).
     """
     parts = name.split(".")
     for first_k in range(len(parts), 0, -1):
         module_name_to_check = ".".join(parts[:first_k])
+        wildcard_boundary = None
         for pattern, placement in config.known_patterns:
-            if placement in config.sections and pattern.match(module_name_to_check):
+            if placement not in config.sections or not pattern.match(module_name_to_check):
+                continue
+            literal = _literal_prefix(pattern.pattern)
+            depth = literal.count(".") + (0 if literal.endswith(".") else 1)
+            if first_k <= depth:
                 return module_name_to_check
+            # The wildcard spilled past the depth it names; group at the
+            # boundary it actually configured (e.g. ``acme_*`` -> the
+            # top-level ``acme_`` package, ``pkg.sub.*`` -> ``pkg.sub``).
+            boundary = ".".join(parts[:depth])
+            if wildcard_boundary is None or boundary.count(".") > wildcard_boundary.count("."):
+                wildcard_boundary = boundary
+
+        if wildcard_boundary is not None:
+            return wildcard_boundary
 
     return None
 
