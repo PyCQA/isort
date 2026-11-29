@@ -1298,6 +1298,33 @@ def test_separate_packages_wildcard_groups_by_named_boundary() -> None:
     )
 
 
+    # A more specific literal beats the wildcard's shallower boundary.
+    assert (
+        isort.code(
+            "import acme_client.api\nimport acme_client.api.users\nimport acme_client.cli\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_*", "acme_client.api"],
+        )
+        == (
+            "import acme_client.api\nimport acme_client.api.users\n\n"
+            "import acme_client.cli\n"
+        )
+    )
+    # The same output with the settings reversed: the deepest configured
+    # boundary wins regardless of list order.
+    assert (
+        isort.code(
+            "import acme_client.api\nimport acme_client.api.users\nimport acme_client.cli\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_client.api", "acme_*"],
+        )
+        == (
+            "import acme_client.api\nimport acme_client.api.users\n\n"
+            "import acme_client.cli\n"
+        )
+    )
+
+
 def test_combine_as_with_comments_and_vertical_hang_2316() -> None:
     """Comments should still produce correct parentheses with multi_line_output=3.
     See: https://github.com/PyCQA/isort/issues/2316

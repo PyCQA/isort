@@ -85,27 +85,27 @@ def known_pattern_prefix(name: str, config: Config = DEFAULT_CONFIG) -> str | No
     happens to match (``pkg.sub.*`` groups at ``pkg.sub``).
     """
     parts = name.split(".")
+    best_boundary: tuple[str, int] | None = None
     for first_k in range(len(parts), 0, -1):
         module_name_to_check = ".".join(parts[:first_k])
-        wildcard_boundary = None
         for pattern, placement in config.known_patterns:
             if placement not in config.sections or not pattern.match(module_name_to_check):
                 continue
             literal = _literal_prefix(pattern.pattern)
             depth = literal.count(".") + (0 if literal.endswith(".") else 1)
             if first_k <= depth:
-                return module_name_to_check
-            # The wildcard spilled past the depth it names; group at the
-            # boundary it actually configured (e.g. ``acme_*`` -> the
-            # top-level ``acme_`` package, ``pkg.sub.*`` -> ``pkg.sub``).
-            boundary = ".".join(parts[:depth])
-            if wildcard_boundary is None or boundary.count(".") > wildcard_boundary.count("."):
-                wildcard_boundary = boundary
+                # The pattern names this prefix itself: the most specific
+                # boundary it can ever produce for this module.
+                boundary, boundary_depth = module_name_to_check, first_k
+            else:
+                # The wildcard spilled past the depth it names; group at the
+                # boundary it actually configured (e.g. ``acme_*`` -> the
+                # top-level ``acme_`` package, ``pkg.sub.*`` -> ``pkg.sub``).
+                boundary, boundary_depth = ".".join(parts[:depth]), depth
+            if best_boundary is None or boundary_depth > best_boundary[1]:
+                best_boundary = (boundary, boundary_depth)
 
-        if wildcard_boundary is not None:
-            return wildcard_boundary
-
-    return None
+    return best_boundary[0] if best_boundary is not None else None
 
 
 def _src_path(
