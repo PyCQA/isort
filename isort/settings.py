@@ -838,6 +838,34 @@ def find_all_configs(path: str) -> Trie:
     return trie_root
 
 
+def _read_editorconfig(lines: Iterable[str], sections: tuple[str, ...]) -> dict[str, object]:
+    parser = configparser.ConfigParser(strict=False)
+    patterns: list[str] = []
+    config_lines: list[str] = []
+    for line in lines:
+        header = parser.SECTCRE.match(line.strip())
+        if header:
+            pattern = header["header"]
+            if pattern != parser.default_section:
+                # Give each occurrence its own section so ConfigParser cannot merge repeats.
+                line = f"[{len(patterns)}]\n"
+                patterns.append(pattern)
+        if header or config_lines:
+            config_lines.append(line)
+
+    parser.read_file(config_lines)
+    settings: dict[str, object] = {}
+    for index, pattern in enumerate(patterns):
+        if pattern.startswith("*.{") and pattern.endswith("}"):
+            extensions = (ext.strip() for ext in pattern[3:-1].split(","))
+            matches = any(f"*.{{{ext}}}" in sections for ext in extensions)
+        else:
+            matches = pattern in sections
+        if matches:
+            settings.update(parser.items(str(index)))
+    return settings
+
+
 def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, object]:
     settings: dict[str, object] = {}
 
@@ -849,33 +877,16 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
             for key in section.split("."):
                 config_section = config_section.get(key, {})
             settings.update(config_section)
-    else:
+    elif file_path.endswith(".editorconfig"):
         with open(file_path, encoding="utf-8") as config_file:
-            if file_path.endswith(".editorconfig"):
-                line = "\n"
-                last_position = config_file.tell()
-                while line:
-                    line = config_file.readline()
-                    if "[" in line:
-                        config_file.seek(last_position)
-                        break
-                    last_position = config_file.tell()
-
-            config_parser = configparser.ConfigParser(strict=False)
+            settings = _read_editorconfig(config_file, sections)
+    else:
+        config_parser = configparser.ConfigParser(strict=False)
+        with open(file_path, encoding="utf-8") as config_file:
             config_parser.read_file(config_file)
-        if file_path.endswith(".editorconfig"):
-            for section in config_parser.sections():
-                if section.startswith("*.{") and section.endswith("}"):
-                    extensions = (ext.strip() for ext in section[3:-1].split(","))
-                    matches = any(f"*.{{{ext}}}" in sections for ext in extensions)
-                else:
-                    matches = section in sections
-                if matches:
-                    settings.update(config_parser.items(section))
-        else:
-            for section in sections:
-                if config_parser.has_section(section):
-                    settings.update(config_parser.items(section))
+        for section in sections:
+            if config_parser.has_section(section):
+                settings.update(config_parser.items(section))
 
     if settings:
         settings["source"] = file_path
