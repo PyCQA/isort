@@ -485,14 +485,32 @@ class Config(_Config):
 
         if known_other:
             combined_config["known_other"] = known_other
+        if combined_config.get("import_headings"):
+            combined_config["import_headings"] = {
+                str(section).lower(): str(heading)
+                for section, heading in combined_config["import_headings"].items()
+            }
+        if combined_config.get("import_footers"):
+            combined_config["import_footers"] = {
+                str(section).lower(): str(footer)
+                for section, footer in combined_config["import_footers"].items()
+            }
         if import_headings:
-            for import_heading_key in import_headings:
-                combined_config.pop(f"{IMPORT_HEADING_PREFIX}{import_heading_key}")
-            combined_config["import_headings"] = import_headings
+            for heading_option in tuple(combined_config.keys()):
+                if heading_option.startswith(IMPORT_HEADING_PREFIX):
+                    combined_config.pop(heading_option)
+            combined_config["import_headings"] = {
+                **combined_config.get("import_headings", {}),
+                **import_headings,
+            }
         if import_footers:
-            for import_footer_key in import_footers:
-                combined_config.pop(f"{IMPORT_FOOTER_PREFIX}{import_footer_key}")
-            combined_config["import_footers"] = import_footers
+            for footer_option in tuple(combined_config.keys()):
+                if footer_option.startswith(IMPORT_FOOTER_PREFIX):
+                    combined_config.pop(footer_option)
+            combined_config["import_footers"] = {
+                **combined_config.get("import_footers", {}),
+                **import_footers,
+            }
 
         unsupported_config_errors = {}
         for option in set(combined_config.keys()).difference(
