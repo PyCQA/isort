@@ -650,7 +650,7 @@ class Config(_Config):
                 for pattern in self._parse_known_pattern(known_pattern)
             ]
             for known_pattern in known_patterns:
-                regexp = "^" + known_pattern.replace("*", ".*").replace("?", ".?") + "$"
+                regexp = "^" + known_pattern.replace("*", ".*").replace("?", ".") + "$"
                 self._known_patterns.append((re.compile(regexp), placement))
 
         return self._known_patterns
