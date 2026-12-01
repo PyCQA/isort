@@ -301,6 +301,11 @@ class Config(_Config):
         if config:
             config_vars = asdict(config).copy()
             config_vars.update(config_overrides)
+            for key, value in config_overrides.items():
+                if isinstance(_DEFAULT_SETTINGS.get(key), frozenset):
+                    config_vars[key] = frozenset(
+                        _as_list(value) if isinstance(value, str) else value
+                    )
             config_vars["force_to_top"] = _normalize_force_to_top(config_vars["force_to_top"])
             config_vars["py_version"] = config_vars["py_version"].replace("py", "")
             super().__init__(**config_vars)
