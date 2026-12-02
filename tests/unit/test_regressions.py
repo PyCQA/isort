@@ -629,6 +629,63 @@ from appsettings import AppSettings, ObjectSetting, StringSetting  # type: ignor
     assert "# type: ignore" in isort.code(test_input, combine_as_imports=True)
 
 
+def test_combine_as_force_single_line_keeps_aliased_import_comments_issue_2094() -> None:
+    """Trailing comments on aliased imports are kept with --combine-as and --force-single-line.
+
+    See: https://github.com/pycqa/isort/issues/2094
+    """
+    test_input = """
+from other_module import other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+from some_module import the_function as some_function  # type: ignore
+from some_other_module import another_function as yet_another_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+"""
+    expected_output = """
+from other_module import \\
+    other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+from some_module import the_function as some_function  # type: ignore
+from some_other_module import \\
+    another_function as \\
+    yet_another_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True)
+
+    assert output == expected_output
+    assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
+
+
+def test_combine_as_force_single_line_keeps_comment_on_wrapped_alias() -> None:
+    test_input = "from m import very_long_attribute_name as m  # important trailing comment"
+    expected_output = """from m import \\
+    very_long_attribute_name as \\
+    m  # important trailing comment
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True, line_length=40)
+
+    assert output == expected_output
+    assert (
+        isort.code(output, combine_as_imports=True, force_single_line=True, line_length=40)
+        == output
+    )
+
+
+def test_combine_as_force_single_line_keeps_comments_for_same_imported_name() -> None:
+    test_input = """from m import (
+    a as x,  # first
+    a as y,  # second
+)
+"""
+    expected_output = """from m import a as x  # first
+from m import a as y  # second
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True)
+
+    assert output == expected_output
+    assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
+
+
 def test_incorrect_grouping_when_comments_issue_1396() -> None:
     """Test to ensure isort groups import correct independent of the comments present.
     See: https://github.com/pycqa/isort/issues/1396
