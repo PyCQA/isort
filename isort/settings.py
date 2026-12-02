@@ -729,6 +729,11 @@ def _as_list(value: object) -> list[str]:
     return filtered
 
 
+def _as_posix_path(path: str) -> str:
+    """Use "/" as the separator, so that paths are handled the same on every platform."""
+    return path.replace(os.path.sep, "/")
+
+
 def _as_posix_directory(value: str) -> str:
     """Use "/" as the separator in a known_* entry that names a directory (ends with a separator).
 
@@ -736,15 +741,14 @@ def _as_posix_directory(value: str) -> str:
     (`foo\\.bar`), so they are left as they are.
     """
     if value.endswith(("/", os.path.sep)):
-        path = Path(value).as_posix()
-        return path if path.endswith("/") else f"{path}/"
+        return _as_posix_path(value)
     return value
 
 
 def _abspaths(cwd: str, values: Iterable[str]) -> set[str]:
     paths = {
         (
-            _as_posix_directory(os.path.join(cwd, value))
+            _as_posix_path(os.path.join(cwd, value))
             if not value.startswith("/") and value.endswith("/")
             else value
         )
