@@ -2950,6 +2950,86 @@ def test_hanging_indent_with_parentheses_keeps_syntax_out_of_trailing_comments()
                     ast.parse(output)  # must never raise
 
 
+def test_semicolon_from_backslash_continuation_emitted_as_is_issue_1918() -> None:
+    """A semicolon introduced by a backslash continuation is not an import.
+
+    The continuation must not be parsed for names; the lines go out unchanged.
+    See: https://github.com/PyCQA/isort/issues/1918
+    """
+    source = """\
+from os import \\
+    name; print(name)
+"""
+    assert isort.code(source) == source
+
+
+def test_semicolon_continuation_keeps_hash_inside_string_issue_1918() -> None:
+    """A ``#`` inside a string is code, not a comment boundary.
+
+    Parsing the continuation for names would truncate the string at ``#`` and
+    emit broken code, so the raw lines must go out unchanged.
+    See: https://github.com/PyCQA/isort/issues/1918
+    """
+    source = """\
+from os import \\
+    name; x = "a#b"
+"""
+    assert isort.code(source) == source
+
+
+def test_straight_continuation_keeps_leading_comment_above_import_issue_1918() -> None:
+    """Moving a leading comment must not leave the import below the code it feeds.
+
+    The continuation advances ``index`` past the import line, so the straight-import
+    branch has to compare ``statement_index`` when correcting ``import_index``.
+    """
+    source = """\
+x = 1
+y = 2
+z = 3
+# imports for the example
+import a, \\
+    b
+print(b)
+"""
+    expected = """\
+x = 1
+y = 2
+z = 3
+# imports for the example
+import a
+import b
+
+print(b)
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_semicolon_continuation_does_not_shift_later_imports_issue_1918() -> None:
+    """A skipped construct must not claim the import insertion point.
+
+    Imports after it sort among themselves and stay after it.
+    See: https://github.com/PyCQA/isort/issues/1918
+    """
+    source = """\
+from os import \\
+    name; print(name)
+import b
+import a
+"""
+    expected = """\
+from os import \\
+    name; print(name)
+import a
+import b
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
 def test_wrap_modes_9_and_10_keep_a_trailing_noqa_comment_on_a_single_import() -> None:
     """``multi_line_output`` 9 and 10 must not drop the comment of a single import.
 
