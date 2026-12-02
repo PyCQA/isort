@@ -459,10 +459,20 @@ class Config(_Config):
             combined_config["src_paths"] = (path_root / "src", path_root)
         else:
             src_paths: list[Path] = []
+            full_paths: Iterable[Path]
             for src_path in combined_config.get("src_paths", ()):
-                full_paths = (
-                    path_root.glob(src_path) if "*" in str(src_path) else [path_root / src_path]
-                )
+                if "*" in str(src_path):
+                    pattern = Path(src_path)
+                    if pattern.is_absolute():
+                        glob_root = Path(pattern.anchor)
+                        relative_pattern = str(pattern.relative_to(glob_root))
+                        if str(src_path).endswith(("/", os.sep)):
+                            relative_pattern += os.sep
+                        full_paths = glob_root.glob(relative_pattern)
+                    else:
+                        full_paths = path_root.glob(str(src_path))
+                else:
+                    full_paths = [path_root / src_path]
                 for path in full_paths:
                     if path not in src_paths:
                         src_paths.append(path)

@@ -1455,3 +1455,16 @@ def test_cli_src_path_glob_pattern(
 
     assert str(service_a_src) in src_paths
     assert str(service_b_src) in src_paths
+
+
+@pytest.mark.parametrize("pattern", ["*/src/", "**/src/"])
+def test_cli_absolute_src_path_glob(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], pattern: str
+) -> None:
+    source = tmp_path / "service a" / "src"
+    source.mkdir(parents=True)
+    file = tmp_path / "file.py"
+    file.write_text("import os\n", "utf-8")
+    main.main([str(file), "--src", str(tmp_path / pattern), "--show-config"])
+    config = json.loads(capsys.readouterr().out)
+    assert config["src_paths"] == [str(source)]

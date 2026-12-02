@@ -266,6 +266,49 @@ class TestConfig:
             (beautifulpasta, requests)
         )
 
+    @pytest.mark.parametrize("absolute", [False, True])
+    @pytest.mark.parametrize("as_path", [False, True])
+    @pytest.mark.parametrize("pattern", ["libs/*/src", "libs/**/src", "libs/missing*/src"])
+    def test_absolute_or_relative_src_globs(
+        self, tmp_path: Path, absolute: bool, as_path: bool, pattern: str
+    ) -> None:
+        first = tmp_path / "libs" / "one" / "src"
+        second = tmp_path / "libs" / "group" / "two" / "src"
+        for directory, module in ((first, "glob_first_app"), (second, "glob_second_app")):
+            (directory / module).mkdir(parents=True)
+            (directory / module / "__init__.py").touch()
+        value = str(tmp_path / pattern) if absolute else pattern
+        config = Config(directory=tmp_path, src_paths=[Path(value) if as_path else value])
+        expected = [] if "missing" in pattern else [first]
+        if "**" in pattern:
+            expected.append(second)
+        assert set(config.src_paths) == set(expected)
+        assert place_module("glob_first_app", config=config) == (
+            "FIRSTPARTY" if first in expected else "THIRDPARTY"
+        )
+        assert place_module("glob_second_app", config=config) == (
+            "FIRSTPARTY" if second in expected else "THIRDPARTY"
+        )
+
+    @pytest.mark.parametrize("as_path", [False, True])
+    def test_external_src_glob_is_deduplicated(self, tmp_path: Path, as_path: bool) -> None:
+        project = tmp_path / "project"
+        project.mkdir()
+        source = tmp_path / "external libs" / "one" / "src"
+        source.mkdir(parents=True)
+        pattern = tmp_path / "external libs" / "*" / "src"
+        value = pattern if as_path else str(pattern)
+        config = Config(directory=project, src_paths=[value, value, str(source)])
+        assert config.src_paths == (source,)
+
+    @pytest.mark.parametrize("absolute", [False, True])
+    def test_src_glob_retains_directory_only_suffix(self, tmp_path: Path, absolute: bool) -> None:
+        directory = tmp_path / "libs" / "one"
+        directory.mkdir(parents=True)
+        (tmp_path / "libs" / "file.py").touch()
+        pattern = str(tmp_path / "libs") + "/*/" if absolute else "libs/*/"
+        assert Config(directory=tmp_path, src_paths=[pattern]).src_paths == (directory,)
+
     def test_deprecated_multi_line_output(self) -> None:
         assert Config(multi_line_output=6).multi_line_output == WrapModes.VERTICAL_GRID_GROUPED  # noqa
 
