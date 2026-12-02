@@ -223,8 +223,6 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             categorized_comments = comments_dicts[is_lazy]
             trailing_commas = trailing_comma_sets[is_lazy]
 
-            if import_index == -1:
-                import_index = index - 1
             nested_comments = {}
             import_string, comment = parse_comments(line)
             comments = [comment] if comment is not None else []
@@ -255,6 +253,15 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         and " " not in stripped_line.replace(" as ", "")
                     ):
                         nested_comments[stripped_line] = extra_line.comment
+
+            # Preserve original formatting when semicolons appear in import_string but not statement
+            if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:
+                out_lines.append(raw_lines[0])
+                out_lines.extend(in_lines[statement_index:index])
+                continue
+
+            if import_index == -1:
+                import_index = statement_index - 1
 
             if type_of_import is _ImportType.FROM:
                 import_string = normalize_from_import_string(import_string)
@@ -449,7 +456,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                                 last = out_lines[-1].rstrip()
                             else:
                                 last = ""
-                        if index - 1 == import_index:
+                        if statement_index - 1 == import_index:
                             import_index -= len(
                                 categorized_comments["above"]["straight"].get(module, [])
                             )
