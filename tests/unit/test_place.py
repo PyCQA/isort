@@ -57,3 +57,22 @@ def test_namespace_package_placement(examples_path: Path) -> None:
         assert place.module("root.nested", config=config) == "FIRSTPARTY"
         assert place.module("root.name", config=manual_namespace) == "THIRDPARTY"
         assert place.module("root.nested", config=config) == "FIRSTPARTY"
+
+
+def test_namespace_package_placement_across_source_roots(tmp_path: Path) -> None:
+    first = tmp_path / "my_first_library"
+    second = tmp_path / "my_second_library"
+    for root, portion in ((first, "first"), (second, "second")):
+        leaf = root / "my" / portion / "library"
+        leaf.mkdir(parents=True)
+        (leaf / "__init__.py").touch()
+
+    for paths in ([first, second], [second, first]):
+        config = Config(src_paths=paths)
+        assert place.module("my.first.library", config) == sections.FIRSTPARTY
+        assert place.module("my.second.library", config) == sections.FIRSTPARTY
+        assert place.module("my.missing.library", config) == sections.THIRDPARTY
+
+    single_root = Config(src_paths=[first])
+    assert place.module("my.first.library", single_root) == sections.FIRSTPARTY
+    assert place.module("my.second.library", single_root) == sections.THIRDPARTY
