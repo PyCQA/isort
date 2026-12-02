@@ -316,9 +316,25 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
 
                     if comments and attach_comments_to is None:
                         if nested_module and config.combine_as_imports:
-                            attach_comments_to = categorized_comments["from"].setdefault(
-                                f"{top_level_module}.__combined_as__", []
-                            )
+                            if (
+                                config.force_single_line
+                                and top_level_module not in config.single_line_exclusions
+                                and not direct_imports
+                            ):
+                                nested_for_module = categorized_comments["nested"].setdefault(
+                                    top_level_module, {}
+                                )
+                                existing_comment = nested_for_module.get(full_name, "")
+                                nested_for_module[full_name] = (
+                                    f"{existing_comment}"
+                                    f"{'; ' if existing_comment else ''}"
+                                    f"{'; '.join(comments)}"
+                                )
+                                comments = []
+                            else:
+                                attach_comments_to = categorized_comments["from"].setdefault(
+                                    f"{top_level_module}.__combined_as__", []
+                                )
                         else:
                             if type_of_import is _ImportType.FROM or (
                                 config.remove_redundant_aliases and as_name == module.split(".")[-1]
