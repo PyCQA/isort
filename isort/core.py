@@ -83,8 +83,7 @@ def _float_to_top(
     for line in chain(input_stream, (None,)):
         stripped_line = line.strip() if line is not None else ""
         if isort_off and line is not None:
-            if stripped_line == "# isort: on":
-                isort_off = False
+            isort_off = stripped_line != "# isort: on"
             new_input += line
         elif (
             line is None
@@ -95,8 +94,7 @@ def _float_to_top(
                 # Keep the closing line with the import before ending this section.
                 current += line
                 line = ""
-            if stripped_line == "# isort: off":
-                isort_off = True
+            isort_off = stripped_line == "# isort: off"
             if current:
                 before = current
                 if add_imports:
@@ -127,7 +125,7 @@ def _float_to_top(
                 current = ""
             new_input += line or ""
         else:
-            current += line or ""
+            current += line
 
     return _FloatToTopResult(
         input_stream=StringIO(new_input),
