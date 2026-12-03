@@ -9,6 +9,27 @@ def imports_in_code(code: str, **kwargs: Any) -> list[identify.Import]:
     return list(identify.imports(StringIO(code), **kwargs))
 
 
+def test_find_imports_skips_string_after_semicolon_continuation_issue_2837() -> None:
+    source = '''\
+from package import \\
+    name; text = """
+import z
+import a
+"""
+
+import c
+'''
+    assert imports_in_code(source) == [Import(7, False, "c")]
+
+    continued = source.replace('text = """', 'text = \\\n    """')
+    assert imports_in_code(continued) == [Import(8, False, "c")]
+
+    parenthesized = source.replace('text = """', 'text = (\n    """', 1).replace(
+        '\n"""\n', '\n"""\n    )\n'
+    )
+    assert imports_in_code(parenthesized) == [Import(9, False, "c")]
+
+
 def test_top_only() -> None:
     imports_in_function = """
 import abc
