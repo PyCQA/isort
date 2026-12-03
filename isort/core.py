@@ -1,5 +1,4 @@
 import textwrap
-from collections.abc import Iterator
 from functools import lru_cache
 from io import StringIO
 from itertools import chain
@@ -64,33 +63,6 @@ def _has_skip_comment(import_statement: str) -> bool:
     return any(comment in import_statement for comment in SKIP_IMPORT_COMMENTS)
 
 
-def _has_split_comment(import_statement: str) -> bool:
-    return any(line.rstrip().endswith("# isort: split") for line in import_statement.splitlines())
-
-
-def _read_import_statement(line: str, input_stream: TextIO) -> tuple[str, str]:
-    """Read a complete import and retain its last physical line for parser state."""
-    import_statement = ""
-    open_parentheses = 0
-    while line:
-        import_statement += line
-        parts = line.split("#", 1)[0].split(";")
-        import_parts = [parts[0]]
-        for part in parts[1:]:
-            # Imports cannot contain strings, but subsequent executable statements can.
-            if not part.lstrip().startswith(IMPORT_START_IDENTIFIERS):
-                break
-            import_parts.append(part)
-        import_line = ";".join(import_parts).rstrip()
-        open_parentheses += import_line.count("(") - import_line.count(")")
-        if open_parentheses <= 0 and not import_line.endswith("\\"):
-            break
-        line = input_stream.readline()
-    if open_parentheses > 0:
-        raise ExistingSyntaxErrors("Parenthesis is not closed")
-    return import_statement, line
-
-
 class _FloatToTopResult(NamedTuple):
     input_stream: TextIO
     verbose_output: list[str]
@@ -105,10 +77,26 @@ def _float_to_top(
 ) -> _FloatToTopResult:
     new_input = ""
     current = ""
+    isort_off = False
     verbose_output: list[str] = []
     made_changes = False
-    for line, is_boundary in _iter_float_to_top_statements(input_stream):
-        if is_boundary:
+    for line in chain(input_stream, (None,)):
+        stripped_line = line.strip() if line is not None else ""
+        if isort_off and line is not None:
+            if stripped_line == "# isort: on":
+                isort_off = False
+            new_input += line
+        elif (
+            line is None
+            or stripped_line in ("# isort: split", "# isort: off")
+            or line.rstrip().endswith("# isort: split")
+        ):
+            if line and stripped_line.startswith(")"):
+                # Keep the closing line with the import before ending this section.
+                current += line
+                line = ""
+            if stripped_line == "# isort: off":
+                isort_off = True
             if current:
                 before = current
                 if add_imports:
@@ -175,26 +163,6 @@ def _scan_quotes(
             char_index += 1
 
     return in_quote
-
-
-def _iter_float_to_top_statements(input_stream: TextIO) -> Iterator[tuple[str | None, bool]]:
-    """Yield complete statements and whether to preserve them as section boundaries."""
-    isort_off = False
-    in_quote = ""
-    for line in input_stream:
-        stripped_line = line.strip()
-        if isort_off:
-            isort_off = stripped_line != "# isort: on"
-            yield line, True
-            continue
-        was_in_quote = bool(in_quote)
-        in_quote = _scan_quotes(line, stripped_line, in_quote)
-        is_code = not (in_quote or was_in_quote)
-        if is_code and stripped_line.startswith(IMPORT_START_IDENTIFIERS):
-            line, _ = _read_import_statement(line, input_stream)
-        isort_off = is_code and stripped_line == "# isort: off"
-        yield line, isort_off or (is_code and _has_split_comment(line))
-    yield None, True
 
 
 # Ignore DeepSource cyclomatic complexity check for this function.
@@ -349,9 +317,7 @@ def process(
                 if isort_off:
                     if not skip_file and stripped_line == "# isort: on":
                         isort_off = False
-                elif stripped_line.endswith("# isort: split") and not stripped_line.startswith(
-                    IMPORT_START_IDENTIFIERS
-                ):
+                elif stripped_line.endswith("# isort: split"):
                     not_imports = True
                 elif stripped_line in CODE_SORT_COMMENTS:
                     code_sorting = stripped_line.split("isort: ")[1].strip()
@@ -430,8 +396,25 @@ def process(
                     import_section += line
                 elif stripped_line.startswith(IMPORT_START_IDENTIFIERS):
                     new_indent = line[: -len(line.lstrip())]
-                    import_statement, line = _read_import_statement(line, input_stream)
+                    import_statement = line
                     stripped_line = line.strip().split("#")[0]
+                    while stripped_line.endswith("\\") or (
+                        "(" in stripped_line and ")" not in stripped_line
+                    ):
+                        if stripped_line.endswith("\\"):
+                            while stripped_line and stripped_line.endswith("\\"):
+                                line = input_stream.readline()
+                                stripped_line = line.strip().split("#")[0]
+                                import_statement += line
+                        else:
+                            while ")" not in stripped_line:
+                                line = input_stream.readline()
+
+                                if not line:  # end of file without closing parenthesis
+                                    raise ExistingSyntaxErrors("Parenthesis is not closed")
+
+                                stripped_line = line.strip().split("#")[0]
+                                import_statement += line
 
                     # The skip-comment clause keeps a per-line ``isort: skip`` import exactly
                     # where it is: when earlier imports have already been collected into
@@ -445,7 +428,7 @@ def process(
                             import_statement.lstrip().startswith("from")
                             and "import" not in import_statement
                         )
-                        or _has_split_comment(import_statement)
+                        or import_statement.rstrip().endswith("# isort: split")
                         or (contains_imports and _has_skip_comment(import_statement))
                     ):
                         line = import_statement
