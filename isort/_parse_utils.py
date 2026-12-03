@@ -9,6 +9,19 @@ from .comments import parse as parse_comments
 from .settings import Config
 
 
+def infer_line_separator(contents: str | None, configured: str) -> str:
+    """Use the configured newline or infer it from the source, defaulting to LF."""
+    if configured:
+        return configured
+    if contents is None:
+        return "\n"
+    if "\r\n" in contents:
+        return "\r\n"
+    if "\r" in contents:
+        return "\r"
+    return "\n"
+
+
 class NormalizeLineResult(NamedTuple):
     normalized_line: str
     raw_line: str

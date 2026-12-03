@@ -11,6 +11,7 @@ from ._parse_utils import (
     _ImportType,
     collect_import_continuation,
     import_type,
+    infer_line_separator,
     normalize_from_import_string,
     normalize_line,
     skip_line,
@@ -35,18 +36,6 @@ if TYPE_CHECKING:
             "above": CommentsAboveDict,
         },
     )
-
-
-def _infer_line_separator(contents: str | None, configured: str) -> str:
-    if configured:
-        return configured
-    if contents is None:
-        return "\n"
-    if "\r\n" in contents:
-        return "\r\n"
-    if "\r" in contents:
-        return "\r"
-    return "\n"
 
 
 ParsedImports = TypedDict(
@@ -85,7 +74,7 @@ class ParsedContent(NamedTuple):
 # skipcq: PY-R1000
 def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedContent:
     """Parses a python file taking out and categorizing imports."""
-    line_separator: str = _infer_line_separator(contents, config.line_ending)
+    line_separator: str = infer_line_separator(contents, config.line_ending)
     # ``str.splitlines`` also treats characters such as form feed as line
     # boundaries, even though Python's universal-newline handling does not.
     # Normalize actual newline sequences explicitly so those characters stay

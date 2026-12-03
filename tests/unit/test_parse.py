@@ -69,8 +69,9 @@ def test_file_contents_splits_only_on_newlines(line_separator: str) -> None:
 
 
 @given(contents=st.text())
-def test_fuzz__infer_line_separator(contents: str) -> None:
-    parse._infer_line_separator(contents=contents, configured="\n")
+def test_fuzz_infer_line_separator(contents: str) -> None:
+    """An explicit line ending takes precedence over any source text."""
+    assert _parse_utils.infer_line_separator(contents, configured="\n") == "\n"
 
 
 @given(import_string=st.text())
