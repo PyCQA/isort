@@ -64,9 +64,45 @@ def _has_skip_comment(import_statement: str) -> bool:
 
 
 class _FloatToTopResult(NamedTuple):
+    """Input and diagnostics produced by the float-to-top preprocessing pass."""
+
     input_stream: TextIO
     verbose_output: list[str]
     made_changes: bool
+
+
+def _sort_float_to_top_section(
+    source: str,
+    add_imports: list[str],
+    boundary: str | None,
+    config: Config,
+    extension: str,
+) -> tuple[str, list[str], bool]:
+    """Sort one float-to-top section and preserve its spacing before the next boundary."""
+    before = source
+    if add_imports:
+        line_separator = parse._infer_line_separator(boundary, config.line_ending)
+        source += line_separator + line_separator.join(add_imports)
+    parsed = parse.file_contents(source, config=config)
+
+    extra_space = ""
+    while before.endswith(parsed.line_separator):
+        extra_space += parsed.line_separator
+        before = before[: -len(parsed.line_separator)]
+    extra_space = extra_space.replace(parsed.line_separator, "", 1)
+    sorted_output = output.sorted_imports(
+        parsed,
+        Config(config=config, lines_before_imports=-1),
+        extension,
+        import_type="import",
+    )
+    changed = _has_changed(
+        before=before,
+        after=sorted_output,
+        line_separator=parsed.line_separator,
+        ignore_whitespace=config.ignore_whitespace,
+    )
+    return sorted_output + extra_space, parsed.verbose_output, changed
 
 
 def _float_to_top(
@@ -75,6 +111,7 @@ def _float_to_top(
     config: Config,
     extension: str,
 ) -> _FloatToTopResult:
+    """Move imports to the top of each section that permits sorting."""
     new_input = ""
     current = ""
     isort_off = False
@@ -82,53 +119,32 @@ def _float_to_top(
     verbose_output: list[str] = []
     made_changes = False
     for line in chain(input_stream, (None,)):
-        stripped_line = line.strip() if line is not None else ""
-        if line is not None and not isort_off:
+        if line is not None:
+            stripped_line = line.strip()
+            if isort_off:
+                if stripped_line == "# isort: on":
+                    isort_off = False
+                new_input += line
+                continue
+
             in_quote = _scan_quotes(line, stripped_line, in_quote)
-        if isort_off and line is not None:
-            if stripped_line == "# isort: on":
-                isort_off = False
-            new_input += line
-        elif line is None or (
-            not in_quote
-            and (
-                stripped_line in ("# isort: split", "# isort: off")
-                or line.rstrip().endswith("# isort: split")
+            if in_quote or (
+                stripped_line != "# isort: off" and not stripped_line.endswith("# isort: split")
+            ):
+                current += line
+                continue
+            isort_off = stripped_line == "# isort: off"
+
+        if current:
+            sorted_section, section_verbose, section_changed = _sort_float_to_top_section(
+                current, add_imports, line, config, extension
             )
-        ):
-            if stripped_line == "# isort: off":
-                isort_off = True
-            if current:
-                before = current
-                if add_imports:
-                    line_separator = parse._infer_line_separator(line, config.line_ending)
-                    current += line_separator + line_separator.join(add_imports)
-                    add_imports = []
-                parsed = parse.file_contents(current, config=config)
-                verbose_output += parsed.verbose_output
-                extra_space = ""
-                while before.endswith(parsed.line_separator):
-                    extra_space += parsed.line_separator
-                    before = before[: -len(parsed.line_separator)]
-                extra_space = extra_space.replace(parsed.line_separator, "", 1)
-                sorted_output = output.sorted_imports(
-                    parsed,
-                    Config(config=config, lines_before_imports=-1),
-                    extension,
-                    import_type="import",
-                )
-                made_changes = made_changes or _has_changed(
-                    before=before,
-                    after=sorted_output,
-                    line_separator=parsed.line_separator,
-                    ignore_whitespace=config.ignore_whitespace,
-                )
-                new_input += sorted_output
-                new_input += extra_space
-                current = ""
-            new_input += line or ""
-        else:
-            current += line or ""
+            new_input += sorted_section
+            verbose_output += section_verbose
+            made_changes |= section_changed
+            add_imports = []
+            current = ""
+        new_input += line or ""
 
     return _FloatToTopResult(
         input_stream=StringIO(new_input),

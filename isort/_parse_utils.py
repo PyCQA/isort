@@ -100,6 +100,8 @@ class ExtraLine(NamedTuple):
 
 
 class ImportContinuationResult(NamedTuple):
+    """Collected import text and any quote state that the caller must carry forward."""
+
     final_line: str
     complete_import_string: str
     extra_lines: list[ExtraLine]
@@ -107,75 +109,96 @@ class ImportContinuationResult(NamedTuple):
     in_quote: str
 
 
+def _collect_parenthesized_continuation(
+    line: str,
+    import_string: str,
+    get_next_line: Callable[[], str | None],
+    line_separator: str,
+    parentheses: int | None = None,
+    in_quote: str = "",
+) -> ImportContinuationResult:
+    """Collect through the closing parenthesis of an import or mixed statement."""
+    extra_lines: list[ExtraLine] = []
+    should_skip = bool(in_quote)
+
+    # Mixed statements track bracket depth, since their strings may contain parentheses.
+    while (
+        parentheses > 0
+        if parentheses is not None
+        else not line.split("#", 1)[0].strip().endswith(")")
+    ):
+        raw_line = get_next_line()
+        if raw_line is None:
+            break
+        if parentheses is not None:
+            in_quote, change = _scan_quotes_and_parentheses(raw_line, in_quote)
+            parentheses += change
+            should_skip |= bool(in_quote)
+        line, comment = parse_comments(raw_line)
+        extra_lines.append(ExtraLine(line=line, comment=comment))
+        import_string += line_separator + line
+
+    return ImportContinuationResult(line, import_string, extra_lines, should_skip, in_quote)
+
+
 def collect_import_continuation(
     line: str,
     import_string: str,
-    get_next_line: Callable[[], str],
+    get_next_line: Callable[[], str | None],
     line_separator: str = "\n",
 ) -> ImportContinuationResult:
     r"""Collect continuation lines for a multi-line import statement.
 
     Handles both parenthesised imports ``from X import (`` + newline + ``    Y, Z)``
     and backslash-continued imports ``import Y, \\`` + newline + ``    Z``.
+    The line reader returns None at the end of input.
     """
+    if "(" in line.split("#", 1)[0]:
+        return _collect_parenthesized_continuation(
+            line, import_string, get_next_line, line_separator
+        )
+
     extra_lines: list[ExtraLine] = []
     should_skip = False
     in_quote = ""
+    seen_semicolon = False
 
-    if "(" in line.split("#", 1)[0]:
-        while not line.split("#", maxsplit=1)[0].strip().endswith(")"):
-            try:
-                line, comment = parse_comments(get_next_line())
-            except StopIteration:
-                break
-            extra_lines.append(ExtraLine(line=line, comment=comment))
+    while line.strip().endswith("\\"):
+        raw_line = get_next_line()
+        if raw_line is None:
+            break
+        line, comment = parse_comments(raw_line)
+        seen_semicolon |= ";" in line
+        parentheses = 0
+        if seen_semicolon:
+            in_quote, parentheses = _scan_quotes_and_parentheses(raw_line, in_quote)
+            if in_quote and parentheses <= 0:
+                return ImportContinuationResult(
+                    raw_line, import_string, extra_lines, True, in_quote
+                )
+
+        line = line.lstrip()
+        extra_lines.append(ExtraLine(line=line, comment=comment))
+        if parentheses > 0 or ("(" in line and ")" not in line):
+            continuation = _collect_parenthesized_continuation(
+                line,
+                import_string + line_separator + line,
+                get_next_line,
+                line_separator,
+                parentheses if parentheses > 0 else None,
+                in_quote,
+            )
+            line = continuation.final_line
+            import_string = continuation.complete_import_string
+            extra_lines.extend(continuation.extra_lines)
+            should_skip |= continuation.should_skip
+            in_quote = continuation.in_quote
+        elif import_string.strip().endswith((" import", " cimport")) or line.strip().startswith(
+            ("import ", "cimport ")
+        ):
             import_string += line_separator + line
-    else:
-        seen_semicolon = False
-        while line.strip().endswith("\\"):
-            try:
-                raw_line = get_next_line()
-            except StopIteration:
-                break
-            line, comment = parse_comments(raw_line)
-            seen_semicolon |= ";" in line
-            parentheses = 0
-            if seen_semicolon:
-                in_quote, parentheses = _scan_quotes_and_parentheses(raw_line, in_quote)
-                if in_quote and parentheses <= 0:
-                    return ImportContinuationResult(
-                        raw_line, import_string, extra_lines, True, in_quote
-                    )
-            line = line.lstrip()
-
-            # Still need to check for parentheses after an escaped line
-            track_parentheses = seen_semicolon and parentheses > 0
-            if track_parentheses or ("(" in line.split("#")[0] and ")" not in line.split("#")[0]):
-                extra_lines.append(ExtraLine(line=line, comment=comment))
-                import_string += line_separator + line
-                should_skip |= bool(in_quote)
-
-                while parentheses > 0 if track_parentheses else not line.strip().endswith(")"):
-                    try:
-                        raw_line = get_next_line()
-                    except StopIteration:
-                        break
-                    if track_parentheses:
-                        in_quote, change = _scan_quotes_and_parentheses(raw_line, in_quote)
-                        parentheses += change
-                        should_skip |= bool(in_quote)
-                    line, comment = parse_comments(raw_line)
-                    extra_lines.append(ExtraLine(line=line, comment=comment))
-                    import_string += line_separator + line
-            else:
-                if import_string.strip().endswith(
-                    (" import", " cimport")
-                ) or line.strip().startswith(("import ", "cimport ")):
-                    extra_lines.append(ExtraLine(line=line, comment=comment))
-                    import_string += line_separator + line
-                else:
-                    extra_lines.append(ExtraLine(line=line, comment=comment))
-                    import_string = import_string.rstrip().rstrip("\\") + " " + line.lstrip()
+        else:
+            import_string = import_string.rstrip().rstrip("\\") + " " + line
 
     return ImportContinuationResult(
         final_line=line,

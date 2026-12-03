@@ -228,10 +228,11 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             if type_of_import is _ImportType.FROM and len(line_parts) == 2 and comments:
                 nested_comments[line_parts[-1]] = comments[0]
 
-            def _get_next_line() -> str:
+            def _get_next_line() -> str | None:
+                """Read the next physical line and advance the parser's position."""
                 nonlocal index
                 if index >= line_count:
-                    raise StopIteration
+                    return None
                 result = in_lines[index]
                 index += 1
                 return result

@@ -61,6 +61,14 @@ def imports(
     in_quote = ""
 
     indexed_input = enumerate(input_stream)
+
+    def _get_next_line() -> str | None:
+        """Consume a continuation line without changing the import's starting index."""
+        try:
+            return next(indexed_input)[1]
+        except StopIteration:
+            return None
+
     for index, raw_line in indexed_input:
         (skipping_line, in_quote) = skip_line(raw_line, in_quote=in_quote)
 
@@ -122,8 +130,7 @@ def imports(
             _, import_string, _, skip_continuation, in_quote = collect_import_continuation(
                 line,
                 import_string,
-                # We can disregard `index` here because it is no longer accessed after this line.
-                lambda: next(indexed_input)[1],
+                _get_next_line,
             )
             if skip_continuation:
                 continue
