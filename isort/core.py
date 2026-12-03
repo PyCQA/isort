@@ -83,16 +83,18 @@ def _float_to_top(
     for line in chain(input_stream, (None,)):
         stripped_line = line.strip() if line is not None else ""
         if isort_off and line is not None:
-            if stripped_line == "# isort: on":
-                isort_off = False
+            isort_off = stripped_line != "# isort: on"
             new_input += line
         elif (
             line is None
             or stripped_line in ("# isort: split", "# isort: off")
             or line.rstrip().endswith("# isort: split")
         ):
-            if stripped_line == "# isort: off":
-                isort_off = True
+            if line and stripped_line.startswith(")"):
+                # Keep the closing line with the import before ending this section.
+                current += line
+                line = ""
+            isort_off = stripped_line == "# isort: off"
             if current:
                 before = current
                 if add_imports:
@@ -123,7 +125,7 @@ def _float_to_top(
                 current = ""
             new_input += line or ""
         else:
-            current += line or ""
+            current += line
 
     return _FloatToTopResult(
         input_stream=StringIO(new_input),
@@ -412,7 +414,7 @@ def process(
                                 stripped_line = line.strip().split("#")[0]
                                 import_statement += line
 
-                    # The second clause keeps a per-line ``isort: skip`` import exactly
+                    # The skip-comment clause keeps a per-line ``isort: skip`` import exactly
                     # where it is: when earlier imports have already been collected into
                     # the current section, the skipped statement is treated as a section
                     # boundary so those imports can't be sorted above it.  Without it, a
@@ -420,9 +422,13 @@ def process(
                     # always floated to the top) makes isort splice the sorted block
                     # ahead of the skipped line and relocate it below the block. See #2092.
                     if (
-                        import_statement.lstrip().startswith("from")
-                        and "import" not in import_statement
-                    ) or (contains_imports and _has_skip_comment(import_statement)):
+                        (
+                            import_statement.lstrip().startswith("from")
+                            and "import" not in import_statement
+                        )
+                        or import_statement.rstrip().endswith("# isort: split")
+                        or (contains_imports and _has_skip_comment(import_statement))
+                    ):
                         line = import_statement
                         not_imports = True
                     else:
