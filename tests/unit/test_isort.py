@@ -6136,7 +6136,8 @@ def test_force_alphabetical_sort_with_lines_between_types_issue_1972() -> None:
     )
     assert isort.code(test_input, force_alphabetical_sort=True) == expected_default
 
-    # Explicitly setting lines_between_types=0 with force_alphabetical_sort=True removes the empty line
+    # Explicitly setting lines_between_types=0 with force_alphabetical_sort=True removes the
+    # empty line
     expected_zero = (
         "from five import six\n"
         "from three import four\n"
