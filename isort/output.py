@@ -204,9 +204,11 @@ def sorted_imports(
 
     if parsed.place_imports:
         new_out_lines = []
+        in_quote = ""
         for index, line in enumerate(formatted_output):
             new_out_lines.append(line)
-            if line in parsed.import_placements:
+            _, in_quote = _parse_utils.skip_line(line, in_quote=in_quote, needs_import=False)
+            if not in_quote and line in parsed.import_placements:
                 new_out_lines.extend(parsed.place_imports[parsed.import_placements[line]])
                 if (
                     len(formatted_output) <= (index + 1)

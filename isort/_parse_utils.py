@@ -5,6 +5,7 @@ from collections.abc import Callable
 from enum import StrEnum
 from typing import NamedTuple
 
+from .comments import parse as parse_comments
 from .settings import Config
 
 
@@ -44,29 +45,41 @@ class SkipLineResult(NamedTuple):
     in_quote: str
 
 
+def _scan_quotes_and_parentheses(line: str, in_quote: str) -> tuple[str, int]:
+    """Return the quote state and change in parenthesis depth outside strings and comments."""
+    parentheses = 0
+    char_index = 0
+    while char_index < len(line):
+        char = line[char_index]
+        if char == "\\":
+            char_index += 1
+        elif in_quote:
+            if line[char_index : char_index + len(in_quote)] == in_quote:
+                in_quote = ""
+        elif char in ("'", '"'):
+            long_quote = line[char_index : char_index + 3]
+            if long_quote in ('"""', "'''"):
+                in_quote = long_quote
+                char_index += 2
+            else:
+                in_quote = char
+        elif char == "#":
+            break
+        elif char == "(":
+            parentheses += 1
+        elif char == ")":
+            parentheses -= 1
+        char_index += 1
+    return in_quote, parentheses
+
+
 # Ignore DeepSource cyclomatic complexity check for this function.
 # skipcq: PY-R1000
 def skip_line(line: str, in_quote: str, needs_import: bool = True) -> SkipLineResult:
     """Determine if a given line should be skipped."""
     should_skip = bool(in_quote)
     if '"' in line or "'" in line:
-        char_index = 0
-        while char_index < len(line):
-            if line[char_index] == "\\":
-                char_index += 1
-            elif in_quote:
-                if line[char_index : char_index + len(in_quote)] == in_quote:
-                    in_quote = ""
-            elif line[char_index] in ("'", '"'):
-                long_quote = line[char_index : char_index + 3]
-                if long_quote in ('"""', "'''"):
-                    in_quote = long_quote
-                    char_index += 2
-                else:
-                    in_quote = line[char_index]
-            elif line[char_index] == "#":
-                break
-            char_index += 1
+        in_quote, _ = _scan_quotes_and_parentheses(line, in_quote)
 
     code = line.split("#", maxsplit=1)[0]
     if ";" in code and needs_import:
@@ -90,12 +103,14 @@ class ImportContinuationResult(NamedTuple):
     final_line: str
     complete_import_string: str
     extra_lines: list[ExtraLine]
+    should_skip: bool
+    in_quote: str
 
 
 def collect_import_continuation(
     line: str,
     import_string: str,
-    get_next_line: Callable[[], tuple[str, str | None]],
+    get_next_line: Callable[[], str],
     line_separator: str = "\n",
 ) -> ImportContinuationResult:
     r"""Collect continuation lines for a multi-line import statement.
@@ -104,33 +119,52 @@ def collect_import_continuation(
     and backslash-continued imports ``import Y, \\`` + newline + ``    Z``.
     """
     extra_lines: list[ExtraLine] = []
+    should_skip = False
+    in_quote = ""
 
     if "(" in line.split("#", 1)[0]:
         while not line.split("#", maxsplit=1)[0].strip().endswith(")"):
             try:
-                line, comment = get_next_line()
+                line, comment = parse_comments(get_next_line())
             except StopIteration:
                 break
             extra_lines.append(ExtraLine(line=line, comment=comment))
             import_string += line_separator + line
     else:
+        seen_semicolon = False
         while line.strip().endswith("\\"):
             try:
-                line, comment = get_next_line()
+                raw_line = get_next_line()
             except StopIteration:
                 break
+            line, comment = parse_comments(raw_line)
+            seen_semicolon |= ";" in line
+            parentheses = 0
+            if seen_semicolon:
+                in_quote, parentheses = _scan_quotes_and_parentheses(raw_line, in_quote)
+                if in_quote and parentheses <= 0:
+                    return ImportContinuationResult(
+                        raw_line, import_string, extra_lines, True, in_quote
+                    )
             line = line.lstrip()
 
             # Still need to check for parentheses after an escaped line
-            if "(" in line.split("#")[0] and ")" not in line.split("#")[0]:
+            track_parentheses = seen_semicolon and parentheses > 0
+            if track_parentheses or ("(" in line.split("#")[0] and ")" not in line.split("#")[0]):
                 extra_lines.append(ExtraLine(line=line, comment=comment))
                 import_string += line_separator + line
+                should_skip |= bool(in_quote)
 
-                while not line.split("#")[0].strip().endswith(")"):
+                while parentheses > 0 if track_parentheses else not line.strip().endswith(")"):
                     try:
-                        line, comment = get_next_line()
+                        raw_line = get_next_line()
                     except StopIteration:
                         break
+                    if track_parentheses:
+                        in_quote, change = _scan_quotes_and_parentheses(raw_line, in_quote)
+                        parentheses += change
+                        should_skip |= bool(in_quote)
+                    line, comment = parse_comments(raw_line)
                     extra_lines.append(ExtraLine(line=line, comment=comment))
                     import_string += line_separator + line
             else:
@@ -147,6 +181,8 @@ def collect_import_continuation(
         final_line=line,
         complete_import_string=import_string,
         extra_lines=extra_lines,
+        should_skip=should_skip,
+        in_quote=in_quote,
     )
 
 

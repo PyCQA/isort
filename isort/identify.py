@@ -119,12 +119,14 @@ def imports(
                 file_path=file_path,
             )
 
-            _, import_string, _ = collect_import_continuation(
+            _, import_string, _, skip_continuation, in_quote = collect_import_continuation(
                 line,
                 import_string,
                 # We can disregard `index` here because it is no longer accessed after this line.
-                lambda: parse_comments(next(indexed_input)[1]),
+                lambda: next(indexed_input)[1],
             )
+            if skip_continuation:
+                continue
 
             if type_of_import is _ImportType.FROM:
                 import_string = normalize_from_import_string(import_string)

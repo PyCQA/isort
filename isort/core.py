@@ -78,18 +78,23 @@ def _float_to_top(
     new_input = ""
     current = ""
     isort_off = False
+    in_quote = ""
     verbose_output: list[str] = []
     made_changes = False
     for line in chain(input_stream, (None,)):
         stripped_line = line.strip() if line is not None else ""
+        if line is not None and not isort_off:
+            in_quote = _scan_quotes(line, stripped_line, in_quote)
         if isort_off and line is not None:
             if stripped_line == "# isort: on":
                 isort_off = False
             new_input += line
-        elif (
-            line is None
-            or stripped_line in ("# isort: split", "# isort: off")
-            or line.rstrip().endswith("# isort: split")
+        elif line is None or (
+            not in_quote
+            and (
+                stripped_line in ("# isort: split", "# isort: off")
+                or line.rstrip().endswith("# isort: split")
+            )
         ):
             if stripped_line == "# isort: off":
                 isort_off = True
@@ -394,25 +399,32 @@ def process(
                     new_indent = line[: -len(line.lstrip())]
                     import_statement = line
                     stripped_line = line.strip().split("#")[0]
-                    while stripped_line.endswith("\\") or (
-                        "(" in stripped_line and ")" not in stripped_line
+                    seen_semicolon = False
+                    while not in_quote and (
+                        stripped_line.endswith("\\")
+                        or ("(" in stripped_line and ")" not in stripped_line)
                     ):
                         if stripped_line.endswith("\\"):
-                            while stripped_line and stripped_line.endswith("\\"):
+                            while not in_quote and stripped_line.endswith("\\"):
                                 line = input_stream.readline()
                                 stripped_line = line.strip().split("#")[0]
+                                seen_semicolon |= ";" in stripped_line
+                                if seen_semicolon:
+                                    in_quote = _scan_quotes(line, stripped_line, in_quote)
                                 import_statement += line
                         else:
-                            while ")" not in stripped_line:
+                            while not in_quote and ")" not in stripped_line:
                                 line = input_stream.readline()
 
                                 if not line:  # end of file without closing parenthesis
                                     raise ExistingSyntaxErrors("Parenthesis is not closed")
 
                                 stripped_line = line.strip().split("#")[0]
+                                if seen_semicolon:
+                                    in_quote = _scan_quotes(line, stripped_line, in_quote)
                                 import_statement += line
 
-                    # The second clause keeps a per-line ``isort: skip`` import exactly
+                    # The skip-comment check keeps a per-line ``isort: skip`` import exactly
                     # where it is: when earlier imports have already been collected into
                     # the current section, the skipped statement is treated as a section
                     # boundary so those imports can't be sorted above it.  Without it, a
@@ -420,9 +432,13 @@ def process(
                     # always floated to the top) makes isort splice the sorted block
                     # ahead of the skipped line and relocate it below the block. See #2092.
                     if (
-                        import_statement.lstrip().startswith("from")
-                        and "import" not in import_statement
-                    ) or (contains_imports and _has_skip_comment(import_statement)):
+                        in_quote
+                        or (
+                            import_statement.lstrip().startswith("from")
+                            and "import" not in import_statement
+                        )
+                        or (contains_imports and _has_skip_comment(import_statement))
+                    ):
                         line = import_statement
                         not_imports = True
                     else:
