@@ -2917,6 +2917,35 @@ def test_add_imports_keeps_leading_skip_in_place_issue_1962() -> None:
     assert isort.code(expected_no_newline, add_imports={"import a"}) == expected_no_newline
 
 
+def test_add_imports_leading_skip_edge_cases_issue_1962() -> None:
+    """Follow-up edge cases for #1962: continuations, form feeds and ``__future__``."""
+    # A backslash continuation after the closing parenthesis belongs to the skipped
+    # statement, so the added import lands after the continued line.
+    continued = "from foo import (  # isort: skip\n    bar,\n)\\\n\nimport b\n"
+    result = isort.code(continued, add_imports={"import a"})
+    compile(result, "<test>", "exec")
+    assert result.startswith("from foo import (  # isort: skip\n    bar,\n)\\\n\nimport a\n")
+
+    # A form feed inside a comment is not a line break of the statement.
+    form_feed = "from foo import (  # isort: skip\x0c\n    bar,\n)\nimport b\n"
+    result = isort.code(form_feed, add_imports={"import a"})
+    compile(result, "<test>", "exec")
+    assert result.startswith("from foo import (  # isort: skip\x0c\n    bar,\n)\nimport a\n")
+
+    # ``__future__`` imports must stay ahead of every other statement, so the output
+    # has to remain valid Python even though the skipped import cannot stay first.
+    skipped = "import stay_on_top  # isort: skip\nimport b\n"
+    for added in (
+        {"from __future__ import annotations"},
+        {"from __future__ import annotations", "import a"},
+    ):
+        result = isort.code(skipped, add_imports=added)
+        compile(result, "<test>", "exec")
+        assert result.startswith("from __future__ import annotations\n")
+        assert "import stay_on_top  # isort: skip\n" in result
+        assert isort.code(result, add_imports=added) == result
+
+
 def test_isort_does_not_drop_aliased_import_when_plain_name_has_a_comment() -> None:
     """A name imported both plainly (with a trailing comment) and aliased must keep its
     alias when a sibling sorts ahead of it.
