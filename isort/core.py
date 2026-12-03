@@ -413,13 +413,6 @@ def process(
                                 stripped_line = line.strip().split("#")[0]
                                 import_statement += line
 
-                    # The second clause keeps a per-line ``isort: skip`` import exactly
-                    # where it is: when earlier imports have already been collected into
-                    # the current section, the skipped statement is treated as a section
-                    # boundary so those imports can't be sorted above it.  Without it, a
-                    # preceding import (most commonly a ``__future__`` import, which is
-                    # always floated to the top) makes isort splice the sorted block
-                    # ahead of the skipped line and relocate it below the block. See #2092.
                     if has_semicolon_continuation(
                         import_statement, import_statement.splitlines()[0]
                     ):
@@ -436,6 +429,13 @@ def process(
                         else:
                             line = import_statement
                         not_imports = True
+                    # The second clause keeps a per-line ``isort: skip`` import exactly
+                    # where it is: when earlier imports have already been collected into
+                    # the current section, the skipped statement is treated as a section
+                    # boundary so those imports can't be sorted above it.  Without it, a
+                    # preceding import (most commonly a ``__future__`` import, which is
+                    # always floated to the top) makes isort splice the sorted block
+                    # ahead of the skipped line and relocate it below the block. See #2092.
                     elif (
                         import_statement.lstrip().startswith("from")
                         and "import" not in import_statement
@@ -491,10 +491,8 @@ def process(
         if not_imports:
             above_import_section: str = ""
             if not was_in_quote and config.lines_before_imports > -1:
-                # A pending ``next_import_section`` means ``line`` was emptied because an
-                # import at another indentation level starts a new section; it is not a
-                # blank line and must not be deferred, or the current section is only
-                # flushed at the end of the file and the next one is never written.
+                # A pending ``next_import_section`` means ``line`` hands off to a queued
+                # section; it is not a blank line and must not be deferred.
                 if line.strip() == "" and not end_of_file and not next_import_section:
                     lines_before += line
                     continue

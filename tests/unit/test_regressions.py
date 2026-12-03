@@ -3153,6 +3153,20 @@ import plugin
     assert isort.code(output) == output
 
 
+def test_semicolon_continuation_after_code_comment_issue_2835() -> None:
+    """A comment before the continuation stays in place."""
+    source = """\
+x = 1
+y = 2
+
+# path setup
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    assert isort.code(source) == source
+
+
 def test_wrap_modes_9_and_10_keep_a_trailing_noqa_comment_on_a_single_import() -> None:
     """``multi_line_output`` 9 and 10 must not drop the comment of a single import.
 
