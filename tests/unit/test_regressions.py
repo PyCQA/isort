@@ -3167,6 +3167,66 @@ import plugin
     assert isort.code(source) == source
 
 
+@pytest.mark.parametrize("float_to_top", [False, True])
+def test_semicolon_continuation_preserves_multiline_string_issue_2837(
+    float_to_top: bool,
+) -> None:
+    """Lines inside a string after a semicolon continuation are not imports."""
+    source = '''\
+from package import \\
+    name; text = """
+import z
+import a
+"""
+
+import d
+import c
+'''
+    expected = '''\
+from package import \\
+    name; text = """
+import z
+import a
+"""
+
+import c
+import d
+'''
+    output = isort.code(source, float_to_top=float_to_top)
+    assert output == expected
+    assert isort.code(output, float_to_top=float_to_top) == output
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
+def test_parenthesized_semicolon_continuation_preserves_multiline_string_issue_2837(
+    float_to_top: bool,
+) -> None:
+    """A string after a parenthesized continuation stays intact too."""
+    source = '''\
+from package import (
+    name); text = """
+import z
+import a
+"""
+
+import d
+import c
+'''
+    expected = '''\
+from package import (
+    name); text = """
+import z
+import a
+"""
+
+import c
+import d
+'''
+    output = isort.code(source, float_to_top=float_to_top)
+    assert output == expected
+    assert isort.code(output, float_to_top=float_to_top) == output
+
+
 def test_wrap_modes_9_and_10_keep_a_trailing_noqa_comment_on_a_single_import() -> None:
     """``multi_line_output`` 9 and 10 must not drop the comment of a single import.
 

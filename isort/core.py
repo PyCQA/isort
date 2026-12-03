@@ -402,6 +402,7 @@ def process(
                             while stripped_line and stripped_line.endswith("\\"):
                                 line = input_stream.readline()
                                 stripped_line = line.strip().split("#")[0]
+                                in_quote = _scan_quotes(line, stripped_line, in_quote)
                                 import_statement += line
                         else:
                             while ")" not in stripped_line:
@@ -411,6 +412,7 @@ def process(
                                     raise ExistingSyntaxErrors("Parenthesis is not closed")
 
                                 stripped_line = line.strip().split("#")[0]
+                                in_quote = _scan_quotes(line, stripped_line, in_quote)
                                 import_statement += line
 
                     if has_semicolon_continuation(

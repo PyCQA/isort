@@ -256,6 +256,8 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         nested_comments[stripped_line] = extra_line.comment
 
             if has_semicolon_continuation(import_string, statement):
+                for continuation_line in in_lines[statement_index:index]:
+                    _, in_quote = skip_line(continuation_line, in_quote=in_quote)
                 out_lines.append(raw_lines[0])
                 out_lines.extend(in_lines[statement_index:index])
                 continue
