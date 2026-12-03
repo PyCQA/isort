@@ -8,6 +8,7 @@ import isort.literal
 from isort.settings import DEFAULT_CONFIG, Config
 
 from . import output, parse
+from ._parse_utils import has_semicolon_continuation
 from .exceptions import ExistingSyntaxErrors, FileSkipComment
 from .format import format_natural, remove_whitespace
 from .settings import FILE_SKIP_COMMENTS
@@ -419,7 +420,23 @@ def process(
                     # preceding import (most commonly a ``__future__`` import, which is
                     # always floated to the top) makes isort splice the sorted block
                     # ahead of the skipped line and relocate it below the block. See #2092.
-                    if (
+                    if has_semicolon_continuation(
+                        import_statement, import_statement.splitlines()[0]
+                    ):
+                        if import_section:
+                            next_import_section = import_statement
+                            if contains_imports:
+                                section_lines = import_section.splitlines(keepends=True)
+                                while section_lines and section_lines[-1].lstrip().startswith("#"):
+                                    next_import_section = section_lines.pop() + next_import_section
+                                import_section = "".join(section_lines)
+                            next_indent = new_indent
+                            next_cimports = cimports
+                            line = ""
+                        else:
+                            line = import_statement
+                        not_imports = True
+                    elif (
                         import_statement.lstrip().startswith("from")
                         and "import" not in import_statement
                     ) or (contains_imports and _has_skip_comment(import_statement)):
