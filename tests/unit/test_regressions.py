@@ -3111,40 +3111,24 @@ import d
     assert isort.code(output) == output
 
 
-def test_semicolon_continuation_keeps_imports_after_it_below_path_setup_issue_2835() -> None:
-    """Imports after a raw-preserved continuation must not move above it."""
-    source = """\
+@pytest.mark.parametrize("comment", ["", "# path setup\n"])
+def test_semicolon_continuation_keeps_imports_after_it_below_path_setup_issue_2835(
+    comment: str,
+) -> None:
+    """Imports after a raw-preserved continuation must not move above it.
+
+    A comment directly above the continuation moves with it.
+    """
+    source = f"""\
 import sys
-from settings import \\
+{comment}from settings import \\
     plugin_dir; sys.path.insert(0, plugin_dir)
 import plugin
 """
-    expected = """\
+    expected = f"""\
 import sys
 
-from settings import \\
-    plugin_dir; sys.path.insert(0, plugin_dir)
-import plugin
-"""
-    output = isort.code(source)
-    assert output == expected
-    assert isort.code(output) == output
-
-
-def test_semicolon_continuation_keeps_leading_comment_above_it_issue_2835() -> None:
-    """A comment above the raw statement must move with it, not stay with imports."""
-    source = """\
-import sys
-# path setup
-from settings import \\
-    plugin_dir; sys.path.insert(0, plugin_dir)
-import plugin
-"""
-    expected = """\
-import sys
-
-# path setup
-from settings import \\
+{comment}from settings import \\
     plugin_dir; sys.path.insert(0, plugin_dir)
 import plugin
 """
