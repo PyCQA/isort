@@ -758,17 +758,26 @@ def test_remove_redundant_alias_keeps_member_comment_issue_2844() -> None:
     assert isort.code(source, remove_redundant_aliases=True) == "from m import a  # keep\n"
 
 
-def test_remove_redundant_alias_merges_existing_comment_issue_2844() -> None:
+@pytest.mark.parametrize(
+    ("comment", "merged"),
+    [
+        ("# noqa: F401", "# noqa: F401; explanation"),
+        ("# type: ignore", "# type: ignore  # explanation"),
+        ("# type: ignore[attr-defined]", "# type: ignore[attr-defined]  # explanation"),
+    ],
+)
+def test_remove_redundant_alias_merges_existing_comment_issue_2844(
+    comment: str, merged: str
+) -> None:
     """A redundant alias must not replace a comment already on the plain name.
 
     See: https://github.com/PyCQA/isort/issues/2844
     """
-    source = """from m import a  # noqa: F401
+    source = f"""from m import a  {comment}
 from m import (
     a as a,  # explanation
 )
 """
-    expected = "from m import a  # noqa: F401; explanation\n"
     assert (
         isort.code(
             source,
@@ -776,30 +785,7 @@ from m import (
             combine_as_imports=True,
             force_single_line=True,
         )
-        == expected
-    )
-
-
-@pytest.mark.parametrize("directive", ["type: ignore", "type: ignore[attr-defined]"])
-def test_remove_redundant_alias_keeps_type_ignore_first_issue_2844(directive: str) -> None:
-    """An existing ``type: ignore`` stays first when a comment is appended.
-
-    See: https://github.com/PyCQA/isort/issues/2844
-    """
-    source = f"""from m import a  # {directive}
-from m import (
-    a as a,  # explanation
-)
-"""
-    expected = f"from m import a  # {directive}  # explanation\n"
-    assert (
-        isort.code(
-            source,
-            remove_redundant_aliases=True,
-            combine_as_imports=True,
-            force_single_line=True,
-        )
-        == expected
+        == f"from m import a  {merged}\n"
     )
 
 
