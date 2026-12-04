@@ -758,6 +758,28 @@ def test_remove_redundant_alias_keeps_member_comment_issue_2844() -> None:
     assert isort.code(source, remove_redundant_aliases=True) == "from m import a  # keep\n"
 
 
+def test_remove_redundant_alias_merges_existing_comment_issue_2844() -> None:
+    """A redundant alias must not replace a comment already on the plain name.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = """from m import a  # noqa: F401
+from m import (
+    a as a,  # explanation
+)
+"""
+    expected = "from m import a  # noqa: F401; explanation\n"
+    assert (
+        isort.code(
+            source,
+            remove_redundant_aliases=True,
+            combine_as_imports=True,
+            force_single_line=True,
+        )
+        == expected
+    )
+
+
 def test_remove_redundant_alias_keeps_comment_off_straight_import_issue_2844() -> None:
     """A redundant from-alias never donates its comment to a straight import.
 

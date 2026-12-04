@@ -312,9 +312,20 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         full_name = f"{nested_module} as {as_name}"
                         associated_comment = nested_comments.get(full_name)
                         if associated_comment is not None:
-                            categorized_comments["nested"].setdefault(top_level_module, {})[
-                                nested_module if redundant_alias else full_name
-                            ] = associated_comment
+                            comment_key = (
+                                nested_module
+                                if redundant_alias and nested_module is not None
+                                else full_name
+                            )
+                            nested_for_module = categorized_comments["nested"].setdefault(
+                                top_level_module, {}
+                            )
+                            existing_comment = nested_for_module.get(comment_key, "")
+                            nested_for_module[comment_key] = (
+                                f"{existing_comment}"
+                                f"{'; ' if existing_comment else ''}"
+                                f"{associated_comment}"
+                            )
                             if associated_comment in comments:  # pragma: no branch
                                 comments.pop(comments.index(associated_comment))
                     else:
