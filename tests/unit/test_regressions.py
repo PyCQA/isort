@@ -780,6 +780,42 @@ from m import (
     )
 
 
+@pytest.mark.parametrize("directive", ["type: ignore", "type: ignore[attr-defined]"])
+def test_remove_redundant_alias_keeps_type_ignore_first_issue_2844(directive: str) -> None:
+    """An existing ``type: ignore`` stays first when a comment is appended.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = f"""from m import a  # {directive}
+from m import (
+    a as a,  # explanation
+)
+"""
+    expected = f"from m import a  # {directive}  # explanation\n"
+    assert (
+        isort.code(
+            source,
+            remove_redundant_aliases=True,
+            combine_as_imports=True,
+            force_single_line=True,
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize("directive", ["type: ignore", "type: ignore[attr-defined]"])
+def test_remove_redundant_alias_moves_type_ignore_first_issue_2844(directive: str) -> None:
+    """A ``type: ignore`` from the alias moves ahead of an existing comment.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = f"""from m import a  # explanation
+from m import a as a  # {directive}
+"""
+    expected = f"from m import a  # {directive}  # explanation\n"
+    assert isort.code(source, remove_redundant_aliases=True) == expected
+
+
 def test_remove_redundant_alias_keeps_comment_off_straight_import_issue_2844() -> None:
     """A redundant from-alias never donates its comment to a straight import.
 

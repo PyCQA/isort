@@ -49,6 +49,21 @@ def _infer_line_separator(contents: str | None, configured: str) -> str:
     return "\n"
 
 
+def _merge_comments(existing: str, *new_comments: str) -> str:
+    """Append comments without breaking a ``type: ignore`` directive."""
+    merged = existing
+    for comment in filter(None, new_comments):
+        if not merged:
+            merged = comment
+        elif merged.lower().startswith("type: ignore"):
+            merged = f"{merged}  # {comment}"
+        elif comment.lower().startswith("type: ignore"):
+            merged = f"{comment}  # {merged}"
+        else:
+            merged = f"{merged}; {comment}"
+    return merged
+
+
 ParsedImports = TypedDict(
     "ParsedImports",
     {
@@ -321,10 +336,8 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                                 top_level_module, {}
                             )
                             existing_comment = nested_for_module.get(comment_key, "")
-                            nested_for_module[comment_key] = (
-                                f"{existing_comment}"
-                                f"{'; ' if existing_comment else ''}"
-                                f"{associated_comment}"
+                            nested_for_module[comment_key] = _merge_comments(
+                                existing_comment, associated_comment
                             )
                             if associated_comment in comments:  # pragma: no branch
                                 comments.pop(comments.index(associated_comment))
@@ -353,10 +366,8 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                                     top_level_module, {}
                                 )
                                 existing_comment = nested_for_module.get(nested_module, "")
-                                nested_for_module[nested_module] = (
-                                    f"{existing_comment}"
-                                    f"{'; ' if existing_comment else ''}"
-                                    f"{'; '.join(comments)}"
+                                nested_for_module[nested_module] = _merge_comments(
+                                    existing_comment, *comments
                                 )
                                 comments = []
                         elif nested_module and config.combine_as_imports:
@@ -369,10 +380,8 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                                     top_level_module, {}
                                 )
                                 existing_comment = nested_for_module.get(full_name, "")
-                                nested_for_module[full_name] = (
-                                    f"{existing_comment}"
-                                    f"{'; ' if existing_comment else ''}"
-                                    f"{'; '.join(comments)}"
+                                nested_for_module[full_name] = _merge_comments(
+                                    existing_comment, *comments
                                 )
                                 comments = []
                             else:
@@ -431,8 +440,8 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         import_from, {}
                     )
                     existing_comment = nested_from_comments.get(just_imports[0], "")
-                    nested_from_comments[just_imports[0]] = (
-                        f"{existing_comment}{'; ' if existing_comment else ''}{'; '.join(comments)}"
+                    nested_from_comments[just_imports[0]] = _merge_comments(
+                        existing_comment, *comments
                     )
                     comments = []
 
