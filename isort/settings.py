@@ -281,6 +281,7 @@ _DEFAULT_SETTINGS = {**asdict(_Config()), "source": "defaults"}
 
 
 def _normalize_derived_overrides(overrides: dict[str, Any]) -> dict[str, Any]:
+    """Normalize explicit frozenset-valued overrides for a derived configuration."""
     normalized = overrides.copy()
     for key, value in overrides.items():
         if isinstance(_DEFAULT_SETTINGS.get(key), frozenset):
@@ -298,6 +299,7 @@ class Config(_Config):
         config: _Config | None = None,
         **config_overrides: Any,
     ):
+        """Load settings sources or derive from a configuration with explicit overrides."""
         self._known_patterns: list[tuple[Pattern[str], str]] | None = None
         self._section_comments: tuple[str, ...] | None = None
         self._section_comments_end: tuple[str, ...] | None = None
