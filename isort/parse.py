@@ -247,12 +247,11 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                 if extra_line.comment is not None:
                     comments.append(extra_line.comment)
                     stripped_line = strip_syntax(extra_line.line).strip()
-                    if (
-                        type_of_import is _ImportType.FROM
-                        and stripped_line
-                        and " " not in stripped_line.replace(" as ", "")
-                    ):
-                        nested_comments[stripped_line] = extra_line.comment
+                    if type_of_import is _ImportType.FROM and stripped_line:
+                        if " " not in stripped_line.replace(" as ", ""):
+                            nested_comments[stripped_line] = extra_line.comment
+                        elif " as " not in stripped_line:
+                            nested_comments[stripped_line.split()[-1]] = extra_line.comment
 
             # Preserve original formatting when semicolons appear in import_string but not statement
             if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:
@@ -316,6 +315,14 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                             aliased_modules.append(module)
                             if as_name not in as_map["straight"][module]:
                                 as_map["straight"][module].append(as_name)
+
+                    plain_comments = {
+                        nested_comments[name] for name in direct_imports if name in nested_comments
+                    }
+                    if plain_comments:
+                        comments = [
+                            comment for comment in comments if comment not in plain_comments
+                        ]
 
                     if comments and attach_comments_to is None:
                         if nested_module and config.combine_as_imports:
