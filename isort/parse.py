@@ -248,10 +248,17 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                     comments.append(extra_line.comment)
                     stripped_line = strip_syntax(extra_line.line).strip()
                     if type_of_import is _ImportType.FROM and stripped_line:
-                        if " " not in stripped_line.replace(" as ", ""):
+                        if " as " in stripped_line:
                             nested_comments[stripped_line] = extra_line.comment
-                        elif " as " not in stripped_line:
-                            nested_comments[stripped_line.split()[-1]] = extra_line.comment
+                        else:
+                            names = stripped_line.split()
+                            if config.force_single_line and extra_line.comment.lower().startswith(
+                                ("noqa", "type: ignore")
+                            ):
+                                for name in names:
+                                    nested_comments[name] = extra_line.comment
+                            else:
+                                nested_comments[names[-1]] = extra_line.comment
 
             # Preserve original formatting when semicolons appear in import_string but not statement
             if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:

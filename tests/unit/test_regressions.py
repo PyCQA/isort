@@ -707,6 +707,27 @@ from m import c  # second
     assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
 
 
+def test_combine_as_force_single_line_keeps_noqa_on_multi_member_line_issue_2841() -> None:
+    """A line-scoped ``# noqa`` stays on every member split from that line.
+
+    See: https://github.com/PyCQA/isort/issues/2841
+    """
+    test_input = """from m import (
+    a as x,  # first
+    b, c,  # noqa: F401
+)
+"""
+    expected_output = """from m import a as x  # first
+from m import b  # noqa: F401
+from m import c  # noqa: F401
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True)
+
+    assert output == expected_output
+    assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
+
+
 def test_incorrect_grouping_when_comments_issue_1396() -> None:
     """Test to ensure isort groups import correct independent of the comments present.
     See: https://github.com/pycqa/isort/issues/1396
