@@ -408,6 +408,42 @@ indent_style = space
     assert str(tmp_path) in loaded_settings["source"]
 
 
+@pytest.mark.parametrize(
+    ("first", "last"),
+    [("*.{py,pyi}", "*.py"), ("*.py", "*.{py,pyi}"), ("**.py", "*")],
+)
+def test_editorconfig_later_matching_section_wins(tmp_path: Path, first: str, last: str) -> None:
+    config_file = tmp_path / ".editorconfig"
+    config_file.write_text(
+        f"[{first}]\nindent_style = space\nindent_size = 2\nmax_line_length = 80\n"
+        f"[{last}]\nindent_size = 4\n"
+        "[*.{js,ts}]\nindent_size = 8\n",
+        encoding="utf-8",
+    )
+
+    config = Config(settings_file=str(config_file))
+    assert config.indent == " " * 4
+    assert config.line_length == 80
+
+
+@pytest.mark.parametrize(
+    ("final_section", "expected_indent"), [("", 4), ("[*.py]\nindent_size = 8\n", 8)]
+)
+def test_editorconfig_repeated_section(
+    tmp_path: Path, final_section: str, expected_indent: int
+) -> None:
+    config_file = tmp_path / ".editorconfig"
+    config_file.write_text(
+        "[*.py]\nindent_style = space\nindent_size = 2\nmax_line_length = 80\n"
+        "[*]\nindent_size = 4\nmax_line_length = 100\n" + final_section,
+        encoding="utf-8",
+    )
+
+    config = Config(settings_file=str(config_file))
+    assert config.indent == " " * expected_indent
+    assert config.line_length == 100
+
+
 def test_editorconfig_without_sections(tmp_path: Path) -> None:
     test_config = tmp_path / "test_config.editorconfig"
     test_config.write_text("\nroot = true\n", "utf8")
