@@ -728,6 +728,47 @@ from m import c  # noqa: F401
     assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
 
 
+def test_remove_redundant_alias_keeps_trailing_comment_issue_2844() -> None:
+    """Removing a redundant alias must not drop its trailing comment.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = "from m import a as a  # keep\n"
+    assert isort.code(source, remove_redundant_aliases=True) == "from m import a  # keep\n"
+
+
+def test_remove_redundant_alias_keeps_line_comment_issue_2844() -> None:
+    """A line comment stays on the statement when a redundant alias shares it.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = "from m import a as a, b  # keep\n"
+    assert isort.code(source, remove_redundant_aliases=True) == "from m import a, b  # keep\n"
+
+
+def test_remove_redundant_alias_keeps_member_comment_issue_2844() -> None:
+    """A redundant alias's own line comment survives the alias removal.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = """from m import (
+    a as a,  # keep
+)
+"""
+    assert isort.code(source, remove_redundant_aliases=True) == "from m import a  # keep\n"
+
+
+def test_remove_redundant_alias_keeps_comment_off_straight_import_issue_2844() -> None:
+    """A redundant from-alias never donates its comment to a straight import.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = "import a.b  # straight\nfrom a import b as b  # from\n"
+    expected = "import a.b  # straight\nfrom a import b  # from\n"
+    assert isort.code(source, remove_redundant_aliases=True) == expected
+    assert isort.code(expected, remove_redundant_aliases=True) == expected
+
+
 def test_incorrect_grouping_when_comments_issue_1396() -> None:
     """Test to ensure isort groups import correct independent of the comments present.
     See: https://github.com/pycqa/isort/issues/1396

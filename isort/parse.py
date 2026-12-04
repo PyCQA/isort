@@ -291,6 +291,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             if "as" in just_imports and (just_imports.index("as") + 1) < len(just_imports):
                 while "as" in just_imports:
                     nested_module = None
+                    redundant_alias = False
                     as_index = just_imports.index("as")
                     if type_of_import is _ImportType.FROM:
                         nested_module = just_imports[as_index - 1]
@@ -300,7 +301,10 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         direct_imports.remove(nested_module)
                         direct_imports.remove(as_name)
                         direct_imports.remove("as")
-                        if nested_module == as_name and config.remove_redundant_aliases:
+                        redundant_alias = (
+                            nested_module == as_name and config.remove_redundant_aliases
+                        )
+                        if redundant_alias:
                             unaliased_imports.append(nested_module)
                         elif as_name not in as_map["from"][module]:  # pragma: no branch
                             as_map["from"][module].append(as_name)
@@ -309,7 +313,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         associated_comment = nested_comments.get(full_name)
                         if associated_comment is not None:
                             categorized_comments["nested"].setdefault(top_level_module, {})[
-                                full_name
+                                nested_module if redundant_alias else full_name
                             ] = associated_comment
                             if associated_comment in comments:  # pragma: no branch
                                 comments.pop(comments.index(associated_comment))
@@ -332,7 +336,19 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         ]
 
                     if comments and attach_comments_to is None:
-                        if nested_module and config.combine_as_imports:
+                        if redundant_alias and nested_module is not None:
+                            if not direct_imports:
+                                nested_for_module = categorized_comments["nested"].setdefault(
+                                    top_level_module, {}
+                                )
+                                existing_comment = nested_for_module.get(nested_module, "")
+                                nested_for_module[nested_module] = (
+                                    f"{existing_comment}"
+                                    f"{'; ' if existing_comment else ''}"
+                                    f"{'; '.join(comments)}"
+                                )
+                                comments = []
+                        elif nested_module and config.combine_as_imports:
                             if (
                                 config.force_single_line
                                 and top_level_module not in config.single_line_exclusions
