@@ -1,10 +1,11 @@
 """Defines parsing functions used by isort for parsing import definitions"""
 
+import ast
 from collections import OrderedDict, defaultdict
 from functools import partial
 from itertools import chain
 from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict
-from warnings import warn
+from warnings import catch_warnings, simplefilter, warn
 
 from . import place
 from ._parse_utils import (
@@ -78,6 +79,31 @@ class ParsedContent(NamedTuple):
     lazy_as_map: dict[str, dict[str, list[str]]]
     lazy_categorized_comments: "CommentsDict"
     lazy_trailing_commas: set[str]
+
+
+def _opens_docstring(line: str) -> bool:
+    """Whether `line` can open a docstring: a triple-quoted string, or a whole one-line
+    string statement, bare or with the `r`/`u` prefix a docstring may carry.
+
+    `f` and `b` strings are never docstrings, and a line that only starts with a string
+    (`"".join(parts)`) is code.
+    """
+    unprefixed = line[1:] if line[:1] in "rRuU" and line[1:2] in ("'", '"') else line
+    if unprefixed.startswith(('"""', "'''")):
+        return True
+    if not unprefixed.startswith(("'", '"')):
+        return False
+    try:
+        with catch_warnings():
+            simplefilter("ignore")  # an escape such as "\d" warns on 3.12; it is still a string
+            (statement,) = ast.parse(line).body
+    except (SyntaxError, ValueError):
+        return False
+    return (
+        isinstance(statement, ast.Expr)
+        and isinstance(statement.value, ast.Constant)
+        and isinstance(statement.value.value, str)
+    )
 
 
 # Ignore DeepSource cyclomatic complexity check for this function. It is one
@@ -160,8 +186,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             and line
             and not in_quote
             and not lstripped_line.startswith("#")
-            and not lstripped_line.startswith("'''")
-            and not lstripped_line.startswith('"""')
+            and not _opens_docstring(lstripped_line)
         ):
             if not lstripped_line.startswith("import") and not lstripped_line.startswith("from"):
                 import_index = index - 1
