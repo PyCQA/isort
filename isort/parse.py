@@ -49,6 +49,21 @@ def _infer_line_separator(contents: str | None, configured: str) -> str:
     return "\n"
 
 
+def _merge_comments(existing: str, *new_comments: str) -> str:
+    """Append comments without breaking a ``type: ignore`` directive."""
+    merged = existing
+    for comment in filter(None, new_comments):
+        if not merged:
+            merged = comment
+        elif merged.lower().startswith("type: ignore"):
+            merged = f"{merged}  # {comment}"
+        elif comment.lower().startswith("type: ignore"):
+            merged = f"{comment}  # {merged}"
+        else:
+            merged = f"{merged}; {comment}"
+    return merged
+
+
 ParsedImports = TypedDict(
     "ParsedImports",
     {
@@ -247,12 +262,18 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                 if extra_line.comment is not None:
                     comments.append(extra_line.comment)
                     stripped_line = strip_syntax(extra_line.line).strip()
-                    if (
-                        type_of_import is _ImportType.FROM
-                        and stripped_line
-                        and " " not in stripped_line.replace(" as ", "")
-                    ):
-                        nested_comments[stripped_line] = extra_line.comment
+                    if type_of_import is _ImportType.FROM and stripped_line:
+                        if " as " in stripped_line:
+                            nested_comments[stripped_line] = extra_line.comment
+                        else:
+                            names = stripped_line.split()
+                            if config.force_single_line and extra_line.comment.lower().startswith(
+                                ("noqa", "type: ignore")
+                            ):
+                                for name in names:
+                                    nested_comments[name] = extra_line.comment
+                            else:
+                                nested_comments[names[-1]] = extra_line.comment
 
             # Preserve original formatting when semicolons appear in import_string but not statement
             if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:
@@ -285,6 +306,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             if "as" in just_imports and (just_imports.index("as") + 1) < len(just_imports):
                 while "as" in just_imports:
                     nested_module = None
+                    redundant_alias = False
                     as_index = just_imports.index("as")
                     if type_of_import is _ImportType.FROM:
                         nested_module = just_imports[as_index - 1]
@@ -294,7 +316,10 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         direct_imports.remove(nested_module)
                         direct_imports.remove(as_name)
                         direct_imports.remove("as")
-                        if nested_module == as_name and config.remove_redundant_aliases:
+                        redundant_alias = (
+                            nested_module == as_name and config.remove_redundant_aliases
+                        )
+                        if redundant_alias:
                             unaliased_imports.append(nested_module)
                         elif as_name not in as_map["from"][module]:  # pragma: no branch
                             as_map["from"][module].append(as_name)
@@ -302,9 +327,18 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         full_name = f"{nested_module} as {as_name}"
                         associated_comment = nested_comments.get(full_name)
                         if associated_comment is not None:
-                            categorized_comments["nested"].setdefault(top_level_module, {})[
-                                full_name
-                            ] = associated_comment
+                            comment_key = (
+                                nested_module
+                                if redundant_alias and nested_module is not None
+                                else full_name
+                            )
+                            nested_for_module = categorized_comments["nested"].setdefault(
+                                top_level_module, {}
+                            )
+                            existing_comment = nested_for_module.get(comment_key, "")
+                            nested_for_module[comment_key] = _merge_comments(
+                                existing_comment, associated_comment
+                            )
                             if associated_comment in comments:  # pragma: no branch
                                 comments.pop(comments.index(associated_comment))
                     else:
@@ -317,8 +351,26 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                             if as_name not in as_map["straight"][module]:
                                 as_map["straight"][module].append(as_name)
 
+                    plain_comments = {
+                        nested_comments[name] for name in direct_imports if name in nested_comments
+                    }
+                    if plain_comments:
+                        comments = [
+                            comment for comment in comments if comment not in plain_comments
+                        ]
+
                     if comments and attach_comments_to is None:
-                        if nested_module and config.combine_as_imports:
+                        if redundant_alias and nested_module is not None:
+                            if not direct_imports:
+                                nested_for_module = categorized_comments["nested"].setdefault(
+                                    top_level_module, {}
+                                )
+                                existing_comment = nested_for_module.get(nested_module, "")
+                                nested_for_module[nested_module] = _merge_comments(
+                                    existing_comment, *comments
+                                )
+                                comments = []
+                        elif nested_module and config.combine_as_imports:
                             if (
                                 config.force_single_line
                                 and top_level_module not in config.single_line_exclusions
@@ -328,10 +380,8 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                                     top_level_module, {}
                                 )
                                 existing_comment = nested_for_module.get(full_name, "")
-                                nested_for_module[full_name] = (
-                                    f"{existing_comment}"
-                                    f"{'; ' if existing_comment else ''}"
-                                    f"{'; '.join(comments)}"
+                                nested_for_module[full_name] = _merge_comments(
+                                    existing_comment, *comments
                                 )
                                 comments = []
                             else:
@@ -390,8 +440,8 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         import_from, {}
                     )
                     existing_comment = nested_from_comments.get(just_imports[0], "")
-                    nested_from_comments[just_imports[0]] = (
-                        f"{existing_comment}{'; ' if existing_comment else ''}{'; '.join(comments)}"
+                    nested_from_comments[just_imports[0]] = _merge_comments(
+                        existing_comment, *comments
                     )
                     comments = []
 
