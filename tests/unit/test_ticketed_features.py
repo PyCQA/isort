@@ -1194,11 +1194,134 @@ from package1.a.c import baz
 import os
 
 from package1.a.b import foo
-
 from package1.a.c import baz
 
 from package2 import bar
 """
+    )
+
+
+def test_separate_packages_groups_same_configured_package() -> None:
+    """Imports from one explicitly configured package form a single group.
+
+    The package key for a module matching a known pattern is the pattern's own
+    segments (e.g. ``pkg`` for ``known_third_party=["pkg"]``), so every import
+    under that package is grouped together, exactly like the equivalent
+    unconfigured package.
+    """
+    assert (
+        isort.code(
+            "from pkg.sub import b\nfrom pkg import a\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["pkg"],
+        )
+        == "from pkg import a\nfrom pkg.sub import b\n"
+    )
+    assert (
+        isort.code(
+            "import pkg.b\nimport pkg.a\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["pkg"],
+        )
+        == "import pkg.a\nimport pkg.b\n"
+    )
+    assert (
+        isort.code(
+            "import other\nfrom pkg.sub.mod import b\nfrom pkg.sub import a\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["pkg.sub", "other"],
+        )
+        == "import other\n\nfrom pkg.sub import a\nfrom pkg.sub.mod import b\n"
+    )
+
+
+def test_separate_packages_wildcard_groups_by_named_boundary() -> None:
+    """A wildcard known pattern groups at the depth it names, not per module.
+
+    ``acme_*`` names every top-level ``acme_`` package, so ``acme_client``'s
+    imports stay together with a boundary only between the configured
+    packages — exactly like the equivalent explicit list — instead of one
+    group per dotted name the wildcard also happens to match. A wildcard with
+    dots (``pkg.sub.*``) groups at the sub-package it names.
+    """
+    expected = (
+        "import acme_client.api.v1.groups\nimport acme_client.api.v1.users\n\n"
+        "import acme_tools.cli.list\n"
+    )
+    assert (
+        isort.code(
+            "import acme_client.api.v1.users\n"
+            "import acme_client.api.v1.groups\n"
+            "import acme_tools.cli.list\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_*"],
+        )
+        == expected
+    )
+    # The equivalent explicit list keeps the same grouping.
+    assert (
+        isort.code(
+            "import acme_client.api.v1.users\n"
+            "import acme_client.api.v1.groups\n"
+            "import acme_tools.cli.list\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_client", "acme_tools"],
+        )
+        == expected
+    )
+    # ``from ... import`` shows the same boundary.
+    assert (
+        isort.code(
+            "from acme_client.api.v1.users import User\n"
+            "from acme_client.api.v1.groups import Group\n"
+            "from acme_tools.cli.list import main\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_*"],
+        )
+        == (
+            "from acme_client.api.v1.groups import Group\n"
+            "from acme_client.api.v1.users import User\n\n"
+            "from acme_tools.cli.list import main\n"
+        )
+    )
+    # A wildcard naming a sub-package groups at that sub-package.
+    assert (
+        isort.code(
+            "import pkg.sub.mod.a\nimport pkg.sub.mod.b\nimport pkg.other\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["pkg.sub.*", "pkg"],
+        )
+        == (
+            "import pkg.other\n\n"
+            "import pkg.sub.mod.a\nimport pkg.sub.mod.b\n"
+        )
+    )
+
+
+    # A more specific literal beats the wildcard's shallower boundary.
+    assert (
+        isort.code(
+            "import acme_client.api\nimport acme_client.api.users\nimport acme_client.cli\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_*", "acme_client.api"],
+        )
+        == (
+            "import acme_client.api\nimport acme_client.api.users\n\n"
+            "import acme_client.cli\n"
+        )
+    )
+    # The same output with the settings reversed: the deepest configured
+    # boundary wins regardless of list order.
+    assert (
+        isort.code(
+            "import acme_client.api\nimport acme_client.api.users\nimport acme_client.cli\n",
+            separate_packages=["THIRDPARTY"],
+            known_third_party=["acme_client.api", "acme_*"],
+        )
+        == (
+            "import acme_client.api\nimport acme_client.api.users\n\n"
+            "import acme_client.cli\n"
+        )
     )
 
 
