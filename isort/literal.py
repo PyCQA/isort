@@ -57,10 +57,11 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
     # where the parsed literal stops, so everything after it is kept verbatim.
     end_lineno = parsed.body.end_lineno or 1
     end_col_offset = parsed.body.end_col_offset or 0
-    lines = literal.splitlines(keepends=True)
+    literal_bytes = literal.encode("utf-8")
+    lines = literal_bytes.splitlines(keepends=True)
     value_end = sum(len(line) for line in lines[: end_lineno - 1]) + end_col_offset
     preserve_trailing_comma = config.include_trailing_comma and _has_trailing_comma(
-        literal[:value_end]
+        literal_bytes[:value_end].decode("utf-8")
     )
 
     expected_type, sort_function = type_mapping[sort_type]
@@ -79,7 +80,7 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
             sorted_value_code, extension, config
         ).rstrip()
 
-    sorted_value_code += literal[value_end:]
+    sorted_value_code += literal_bytes[value_end:].decode("utf-8")
     return sorted_value_code
 
 

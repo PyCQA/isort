@@ -2623,6 +2623,17 @@ def test_sort_reexports_preserves_multiline_trailing_comma_before_comment() -> N
     assert isort.code(test_input, profile="black", sort_reexports=True) == test_input
 
 
+def test_sort_reexports_preserves_comment_after_non_ascii_name() -> None:
+    source = '__all__ = ["漢字", "a"]  # keep\n'
+    assert isort.code(source, sort_reexports=True) == '__all__ = ["a", "漢字"]  # keep\n'
+
+
+def test_literal_sort_preserves_layout_with_unicode_line_separator() -> None:
+    source = '# isort: list\r\nitems = [\r\n    "z",\r\n    "a\u2028b",\r\n]  # keep\r\n'
+    expected = '# isort: list\r\nitems = [\r\n    "a\u2028b",\r\n    "z",\r\n]  # keep\r\n'
+    assert isort.code(source, profile="black") == expected
+
+
 def test_sort_reexports_preserves_crlf_line_endings_issue_2668() -> None:
     """``--sort-reexports`` must keep CRLF endings instead of injecting bare LFs."""
     test_input = (
