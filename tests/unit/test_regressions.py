@@ -728,6 +728,59 @@ from m import c  # noqa: F401
     assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
 
 
+def test_default_and_black_keep_comment_with_plain_members_issue_2841() -> None:
+    """The default and black profiles keep the comment on the plain members line.
+
+    See: https://github.com/PyCQA/isort/issues/2841
+    """
+    test_input = """from m import (
+    a as x,  # first
+    b, c,  # second
+)
+"""
+    expected_output = """from m import a as x  # first
+from m import b, c  # second
+"""
+    output = isort.code(test_input)
+    assert output == expected_output
+    assert isort.code(output) == output
+    assert isort.code(test_input, profile="black") == expected_output
+
+
+def test_force_single_line_opening_line_comment_issue_2841() -> None:
+    """An opening-line comment stays with the last member on that line.
+
+    See: https://github.com/PyCQA/isort/issues/2841
+    """
+    test_input = """from m import (b, c,  # second
+    d)
+"""
+    expected_output = """from m import b
+from m import c  # second
+from m import d
+"""
+    output = isort.code(test_input, force_single_line=True)
+    assert output == expected_output
+    assert isort.code(output, force_single_line=True) == output
+
+
+def test_force_single_line_opening_line_noqa_issue_2841() -> None:
+    """An opening-line ``# noqa`` stays on every member split from that line.
+
+    See: https://github.com/PyCQA/isort/issues/2841
+    """
+    test_input = """from m import (b, c,  # noqa: F401
+    d)
+"""
+    expected_output = """from m import b  # noqa: F401
+from m import c  # noqa: F401
+from m import d
+"""
+    output = isort.code(test_input, force_single_line=True)
+    assert output == expected_output
+    assert isort.code(output, force_single_line=True) == output
+
+
 def test_incorrect_grouping_when_comments_issue_1396() -> None:
     """Test to ensure isort groups import correct independent of the comments present.
     See: https://github.com/pycqa/isort/issues/1396

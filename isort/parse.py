@@ -49,6 +49,24 @@ def _infer_line_separator(contents: str | None, configured: str) -> str:
     return "\n"
 
 
+def _add_line_comment(
+    stripped_line: str,
+    comment: str,
+    nested_comments: dict[str, str],
+    force_single_line: bool,
+) -> None:
+    """Attach a comment to the member(s) on the line it was written on."""
+    if " as " in stripped_line:
+        nested_comments[stripped_line] = comment
+    else:
+        names = stripped_line.split()
+        if force_single_line and comment.lower().startswith(("noqa", "type: ignore")):
+            for name in names:
+                nested_comments[name] = comment
+        else:
+            nested_comments[names[-1]] = comment
+
+
 ParsedImports = TypedDict(
     "ParsedImports",
     {
@@ -227,8 +245,16 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             import_string, comment = parse_comments(line)
             comments = [comment] if comment is not None else []
             line_parts = [part for part in strip_syntax(import_string).strip().split(" ") if part]
-            if type_of_import is _ImportType.FROM and len(line_parts) == 2 and comments:
-                nested_comments[line_parts[-1]] = comments[0]
+            if type_of_import is _ImportType.FROM and comments:
+                if len(line_parts) == 2:
+                    nested_comments[line_parts[-1]] = comments[0]
+                elif config.force_single_line and len(line_parts) > 2 and "as" not in line_parts:
+                    _add_line_comment(
+                        " ".join(line_parts[1:]),
+                        comments[0],
+                        nested_comments,
+                        config.force_single_line,
+                    )
 
             def _get_next_line() -> tuple[str, str | None]:
                 nonlocal index
@@ -248,17 +274,12 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                     comments.append(extra_line.comment)
                     stripped_line = strip_syntax(extra_line.line).strip()
                     if type_of_import is _ImportType.FROM and stripped_line:
-                        if " as " in stripped_line:
-                            nested_comments[stripped_line] = extra_line.comment
-                        else:
-                            names = stripped_line.split()
-                            if config.force_single_line and extra_line.comment.lower().startswith(
-                                ("noqa", "type: ignore")
-                            ):
-                                for name in names:
-                                    nested_comments[name] = extra_line.comment
-                            else:
-                                nested_comments[names[-1]] = extra_line.comment
+                        _add_line_comment(
+                            stripped_line,
+                            extra_line.comment,
+                            nested_comments,
+                            config.force_single_line,
+                        )
 
             # Preserve original formatting when semicolons appear in import_string but not statement
             if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:
