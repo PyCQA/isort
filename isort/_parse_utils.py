@@ -257,9 +257,9 @@ def _parse_module(lines: list[str]) -> ast.Module | None:
 
 
 def _has_trailing_statement(line: str, end_col: int | None) -> bool:
-    """Return whether ``line`` contains code after the parsed statement.
+    """Return whether code follows the parsed statement.
 
-    ``ast`` reports column offsets in UTF-8 bytes while slicing uses characters.
+    ``ast`` column offsets are UTF-8 byte offsets, not character indices.
     """
     if end_col is None:  # pragma: no cover
         return True
@@ -269,7 +269,7 @@ def _has_trailing_statement(line: str, end_col: int | None) -> bool:
 
 
 def _reads_module_namespace(expressions: list[ast.expr]) -> bool:
-    """Return whether any expression calls a namespace reader such as ``globals()``."""
+    """Return whether any expression calls globals(), locals(), dir(), or vars()."""
     return any(
         isinstance(child, ast.Call)
         and isinstance(child.func, ast.Name)
@@ -303,12 +303,10 @@ def _module_bindings(tree: ast.Module) -> set[str]:
 # Ignore DeepSource cyclomatic complexity check for this function.
 # skipcq: PY-R1000
 def find_module_dunders(lines: list[str], *, sort_reexports: bool = False) -> list[ModuleDunder]:
-    """Find module-level dunder assignments that are safe to move above imports.
+    """Return module dunders that are safe to move above imports.
 
-    Dunders are only returned when none of them reference a name bound by an import
-    or another module-level statement, or read the module namespace, so moving them
-    cannot break module initialization. With ``sort_reexports``, ``__all__`` belongs
-    to isort's reexport sorter instead.
+    A dunder is unsafe when it reads an import, a module-level binding, or the
+    module namespace. ``sort_reexports`` leaves ``__all__`` to the reexport sorter.
     """
     tree = _parse_module(lines)
     if tree is None:
