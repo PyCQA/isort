@@ -60,11 +60,13 @@ def test_habitat_lab(tmp_path: Path) -> None:
     run_isort([str(tmp_path)])
 
 
+@pytest.mark.skip("Re-enable once pylint adopts the PEP 8 module dunder placement from #1980.")
 def test_pylint(tmp_path: Path) -> None:
     git_clone("https://github.com/PyCQA/pylint.git", tmp_path)
     run_isort([str(tmp_path), "--skip", "bad.py"])
 
 
+@pytest.mark.skip("Re-enable once hypothesis adopts the PEP 8 module dunder placement from #1980.")
 def test_hypothesis(tmp_path: Path) -> None:
     git_clone("https://github.com/HypothesisWorks/hypothesis.git", tmp_path)
     run_isort(
@@ -94,6 +96,9 @@ def test_pyramid(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.skip(
+    "Re-enable once Products.ZopeTree adopts the PEP 8 module dunder placement from #1980."
+)
 def test_products_zopetree(tmp_path: Path) -> None:
     git_clone("https://github.com/jugmac00/Products.ZopeTree.git", tmp_path)
     run_isort([str(tmp_path)])
@@ -104,6 +109,7 @@ def test_dobby(tmp_path: Path) -> None:
     run_isort([str(tmp_path / "tests"), str(tmp_path / "src")])
 
 
+@pytest.mark.skip("Re-enable once Zope adopts the PEP 8 module dunder placement from #1980.")
 def test_zope(tmp_path: Path) -> None:
     git_clone("https://github.com/zopefoundation/Zope.git", tmp_path)
     run_isort([str(tmp_path), "--skip", "util.py"])

@@ -12,6 +12,7 @@ on [Github](https://github.com/PyCQA/isort/releases).
 ### Unreleased
 
    - **Potential breaking change:** Path discovery in Git repositories no longer follows symlinks to targets outside the containing repository, including explicit CLI paths and `find_imports_in_paths` calls (#1788). Internal links and discovery outside Git repositories retain their existing behavior. Direct `sort_file` calls are unchanged.
+   - **Potential breaking formatting change:** Module-level dunder assignments now move between `__future__` imports and other imports, matching PEP 8 (#1980). Dunders stay in place when any of them depends on an import or reads the module namespace. With `sort_reexports`, `__all__` keeps its existing placement and is sorted by that feature instead.
 
 ### 9.0.0 August 26 2026
 

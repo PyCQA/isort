@@ -13,6 +13,7 @@ from .settings import Config
 _MODULE_DUNDER_ASSIGNMENT = re.compile(r"^__\w+__\s*(?::[^=\n]+)?=(?!=)")
 _MODULE_DUNDER_NAME = re.compile(r"^__\w+__$")
 _SKIP_COMMENTS = ("isort:skip", "isort: skip")
+_NAMESPACE_READERS = frozenset(("dir", "globals", "locals", "vars"))
 
 
 class NormalizeLineResult(NamedTuple):
@@ -256,16 +257,36 @@ def _parse_module(lines: list[str]) -> ast.Module | None:
 
 
 def _has_trailing_statement(line: str, end_col: int | None) -> bool:
-    """Return whether ``line`` contains code after the parsed statement."""
-    tail = line[end_col:].lstrip()
+    """Return whether ``line`` contains code after the parsed statement.
+
+    ``ast`` reports column offsets in UTF-8 bytes while slicing uses characters.
+    """
+    if end_col is None:  # pragma: no cover
+        return True
+    char_col = len(line.encode("utf-8")[:end_col].decode("utf-8", errors="ignore"))
+    tail = line[char_col:].lstrip()
     return bool(tail and not tail.startswith("#"))
 
 
-def find_module_dunders(lines: list[str]) -> list[ModuleDunder]:
+def _reads_module_namespace(expressions: list[ast.expr]) -> bool:
+    """Return whether any expression calls a namespace reader such as ``globals()``."""
+    return any(
+        isinstance(child, ast.Call)
+        and isinstance(child.func, ast.Name)
+        and child.func.id in _NAMESPACE_READERS
+        for expression in expressions
+        for child in ast.walk(expression)
+    )
+
+
+# Ignore DeepSource cyclomatic complexity check for this function.
+# skipcq: PY-R1000
+def find_module_dunders(lines: list[str], *, sort_reexports: bool = False) -> list[ModuleDunder]:
     """Find module-level dunder assignments that are safe to move above imports.
 
-    Dunders are only returned when none of them reference a name bound by an import,
-    so moving them cannot break module initialization.
+    Dunders are only returned when none of them reference a name bound by an import
+    or read the module namespace, so moving them cannot break module initialization.
+    With ``sort_reexports``, ``__all__`` belongs to isort's reexport sorter instead.
     """
     tree = _parse_module(lines)
     if tree is None:
@@ -277,7 +298,8 @@ def find_module_dunders(lines: list[str]) -> list[ModuleDunder]:
 
     dunders: list[ModuleDunder] = []
     for node in tree.body:
-        if not _dunder_targets(node):
+        targets = _dunder_targets(node)
+        if not targets or (sort_reexports and "__all__" in targets):
             continue
 
         if isinstance(node, ast.Assign):
@@ -294,7 +316,7 @@ def find_module_dunders(lines: list[str]) -> list[ModuleDunder]:
             return []
 
         expressions = [value, annotation] if annotation is not None else [value]
-        if any(
+        if _reads_module_namespace(expressions) or any(
             isinstance(child, ast.Name) and child.id in imported_names
             for expression in expressions
             for child in ast.walk(expression)

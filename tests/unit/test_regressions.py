@@ -3576,3 +3576,86 @@ def main() -> None:
 def test_module_level_dunder_edge_cases_issue_1980(test_input: str, expected_output: str) -> None:
     """Dunders only move when doing so cannot change module initialization."""
     assert isort.code(test_input) == expected_output
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        '[name for name in globals() if not name.startswith("_")]',
+        "dir()",
+        "locals()",
+        "vars()",
+    ],
+)
+def test_module_level_dunders_that_read_the_namespace_are_not_moved_issue_1980(
+    value: str,
+) -> None:
+    """Moving a dunder that inspects the namespace would change its value.
+
+    See: https://github.com/PyCQA/isort/issues/1980
+    """
+    test_input = f"""import os
+
+__all__ = {value}
+"""
+    assert isort.code(test_input) == test_input
+
+
+def test_module_level_dunders_with_unicode_statement_tail_are_not_moved_issue_1980() -> None:
+    """A unicode literal must not hide a statement after a dunder assignment."""
+    test_input = """import os
+
+__version__ = "😀"; x
+"""
+    assert isort.code(test_input) == test_input
+
+
+def test_module_level_dunders_after_indented_imports_keep_their_placement_issue_1980() -> None:
+    """A dunder after a conditional import must not be absorbed into that block."""
+    test_input = """if TYPE_CHECKING:
+    from os import PathLike
+
+__all__ = ["PathLike"]
+"""
+    assert isort.code(test_input) == test_input
+
+
+def test_sort_reexports_keeps_module_dunders_valid_issue_1980() -> None:
+    """The reexport sorter and dunder extraction must not both rewrite __all__.
+
+    See: https://github.com/PyCQA/isort/issues/1980
+    """
+    test_input = """import os
+__all__ = ["b", "a"]
+"""
+    expected_output = """import os
+
+__all__ = ["a", "b"]
+"""
+
+    output = isort.code(test_input, sort_reexports=True)
+
+    assert output == expected_output
+    assert ast.parse(output)
+    assert isort.code(output, sort_reexports=True) == output
+
+
+def test_sort_reexports_keeps_moved_dunders_valid_issue_1980() -> None:
+    """A moved dunder must not make the reexport sorter overwrite the imports."""
+    test_input = """import os
+__version__ = "1"
+
+__all__ = ["b", "a"]
+"""
+    expected_output = """__version__ = "1"
+
+import os
+
+__all__ = ["a", "b"]
+"""
+
+    output = isort.code(test_input, sort_reexports=True)
+
+    assert output == expected_output
+    assert ast.parse(output)
+    assert isort.code(output, sort_reexports=True) == output

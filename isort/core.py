@@ -396,7 +396,7 @@ def process(
                     and stripped_line not in config.treat_comments_as_code
                 ):
                     import_section += line
-                elif module_dunder:
+                elif module_dunder and not indent:
                     import_section += _parse_utils.collect_dunder_statement(
                         line, input_stream.readline
                     )

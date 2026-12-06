@@ -130,7 +130,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
     dunder_insertions: list[tuple[int, tuple[str, ...]]] = []
     dunder_lines: set[int] = set()
     dunder_starts: dict[int, tuple[str, ...]] = {}
-    for dunder in find_module_dunders(in_lines):
+    for dunder in find_module_dunders(in_lines, sort_reexports=config.sort_reexports):
         dunder_starts[dunder.first_line] = dunder.lines
         dunder_lines.update(range(dunder.first_line, dunder.last_line + 1))
 
