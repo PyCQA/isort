@@ -3623,6 +3623,22 @@ __version__ = VERSION
     assert isort.code(output) == output
 
 
+def test_module_level_dunders_with_comprehension_walrus_bindings_stay_put_issue_1980() -> None:
+    """A walrus target in a comprehension binds in module scope (PEP 572).
+
+    See: https://github.com/PyCQA/isort/issues/1980
+    """
+    test_input = """import os; [(VERSION := "1") for _ in (0,)]
+
+__version__ = VERSION
+"""
+    expected_output = test_input
+    output = isort.code(test_input)
+
+    assert output == expected_output
+    assert isort.code(output) == output
+
+
 def test_module_level_dunders_with_unicode_statement_tail_are_not_moved_issue_1980() -> None:
     """A unicode literal must not hide a statement after a dunder assignment."""
     test_input = """import os
