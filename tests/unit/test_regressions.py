@@ -3601,6 +3601,28 @@ __all__ = {value}
     assert isort.code(test_input) == test_input
 
 
+def test_module_level_dunders_that_use_non_import_bindings_are_not_moved_issue_1980() -> None:
+    """A dunder that depends on another assignment must stay below it.
+
+    See: https://github.com/PyCQA/isort/issues/1980
+    """
+    test_input = """import sys
+import os; VERSION = "1"
+
+__version__ = VERSION
+"""
+    expected_output = """import sys
+
+import os; VERSION = "1"
+
+__version__ = VERSION
+"""
+    output = isort.code(test_input)
+
+    assert output == expected_output
+    assert isort.code(output) == output
+
+
 def test_module_level_dunders_with_unicode_statement_tail_are_not_moved_issue_1980() -> None:
     """A unicode literal must not hide a statement after a dunder assignment."""
     test_input = """import os

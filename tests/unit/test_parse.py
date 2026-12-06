@@ -68,6 +68,32 @@ def test_file_contents_keeps_unsafe_module_dunders_issue_1980() -> None:
         assert "__all__" in "\n".join(parsed.lines_without_imports)
 
 
+def test_file_contents_keeps_nested_bindings_out_of_module_dunders_issue_1980() -> None:
+    contents = """import os
+
+__all__ = list("ab")
+
+def function():
+    list = None
+
+async def async_function():
+    list = None
+
+class Class:
+    list = None
+
+lambda list: list
+
+{list for list in ()}
+
+{list: list for list in ()}
+
+(list for list in ())
+"""
+    parsed = parse.file_contents(contents, config=Config(default_section=""))
+    assert parsed.module_dunders == ['__all__ = list("ab")']
+
+
 @pytest.mark.parametrize("line_separator", ["\n", "\r\n", "\r"])
 def test_file_contents_splits_only_on_newlines(line_separator: str) -> None:
     contents = line_separator.join(["import b", "import a", "\fpass"])

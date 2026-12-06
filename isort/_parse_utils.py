@@ -279,14 +279,36 @@ def _reads_module_namespace(expressions: list[ast.expr]) -> bool:
     )
 
 
+def _module_bindings(tree: ast.Module) -> set[str]:
+    """Collect names bound in module scope by non-import statements."""
+    names: set[str] = set()
+    pending: list[ast.AST] = list(tree.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+            continue
+        if isinstance(
+            node, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+        ):
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+        pending.extend(ast.iter_child_nodes(node))
+    return names
+
+
 # Ignore DeepSource cyclomatic complexity check for this function.
 # skipcq: PY-R1000
 def find_module_dunders(lines: list[str], *, sort_reexports: bool = False) -> list[ModuleDunder]:
     """Find module-level dunder assignments that are safe to move above imports.
 
     Dunders are only returned when none of them reference a name bound by an import
-    or read the module namespace, so moving them cannot break module initialization.
-    With ``sort_reexports``, ``__all__`` belongs to isort's reexport sorter instead.
+    or another module-level statement, or read the module namespace, so moving them
+    cannot break module initialization. With ``sort_reexports``, ``__all__`` belongs
+    to isort's reexport sorter instead.
     """
     tree = _parse_module(lines)
     if tree is None:
@@ -295,6 +317,9 @@ def find_module_dunders(lines: list[str], *, sort_reexports: bool = False) -> li
     imported_names = _imported_names(tree)
     if imported_names is None:
         return []
+
+    bindings = _module_bindings(tree)
+    unsafe_names = imported_names | bindings
 
     dunders: list[ModuleDunder] = []
     for node in tree.body:
@@ -317,7 +342,7 @@ def find_module_dunders(lines: list[str], *, sort_reexports: bool = False) -> li
 
         expressions = [value, annotation] if annotation is not None else [value]
         if _reads_module_namespace(expressions) or any(
-            isinstance(child, ast.Name) and child.id in imported_names
+            isinstance(child, ast.Name) and child.id in unsafe_names
             for expression in expressions
             for child in ast.walk(expression)
         ):

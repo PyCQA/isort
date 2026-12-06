@@ -8,6 +8,7 @@ from warnings import warn
 
 from . import place
 from ._parse_utils import (
+    ModuleDunder,
     _ImportType,
     collect_import_continuation,
     find_module_dunders,
@@ -128,11 +129,10 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
 
     module_dunders: list[str] = []
     dunder_insertions: list[tuple[int, tuple[str, ...]]] = []
-    dunder_lines: set[int] = set()
-    dunder_starts: dict[int, tuple[str, ...]] = {}
+    dunders_by_line: dict[int, ModuleDunder] = {}
     for dunder in find_module_dunders(in_lines, sort_reexports=config.sort_reexports):
-        dunder_starts[dunder.first_line] = dunder.lines
-        dunder_lines.update(range(dunder.first_line, dunder.last_line + 1))
+        for line_number in range(dunder.first_line, dunder.last_line + 1):
+            dunders_by_line[line_number] = dunder
 
     index = 0
     import_index = -1
@@ -141,9 +141,10 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
         line = in_lines[index]
         index += 1
         statement_index = index
-        if statement_index in dunder_lines:
-            if statement_index in dunder_starts:
-                dunder_insertions.append((len(out_lines), dunder_starts[statement_index]))
+        dunder_at_line = dunders_by_line.get(statement_index)
+        if dunder_at_line is not None:
+            if statement_index == dunder_at_line.first_line:
+                dunder_insertions.append((len(out_lines), dunder_at_line.lines))
             module_dunders.append(line)
             continue
         (skipping_line, in_quote) = skip_line(line, in_quote=in_quote)
