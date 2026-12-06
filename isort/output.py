@@ -9,9 +9,11 @@ from . import _parse_utils, parse, sorting, wrap, wrap_modes
 from .comments import add_to_line as with_comments
 from .identify import STATEMENT_DECLARATIONS
 from .place import module_with_reason
+from .sections import FUTURE
 from .settings import DEFAULT_CONFIG, Config, format_section_comment
 
 _WRAP_CHARS_TRANSLATION = str.maketrans("", "", "(),\\")
+_MODULE_DUNDERS_SECTION = "__module_dunders__"
 
 
 def _unwrap_for_sort(line: str) -> str:
@@ -61,18 +63,27 @@ def sorted_imports(
             parsed.imports["no_sections"]["lazy_from"].update(parsed.imports[section]["lazy_from"])
         sections = (*base_sections, "no_sections")
 
+    section_list = list(sections)
+    if parsed.module_dunders:
+        future_index = section_list.index(FUTURE) + 1 if FUTURE in section_list else 0
+        section_list.insert(future_index, _MODULE_DUNDERS_SECTION)
+
     output: list[str] = []
     seen_headings: set[str] = set()
     pending_lines_before = False
-    for section in sections:
-        section_output = _build_import_group(
-            parsed, config, section, remove_imports, import_type, is_lazy=False
-        )
+    for section in section_list:
+        if section == _MODULE_DUNDERS_SECTION:
+            section_output = parsed.module_dunders
+            lazy_section_output: list[str] = []
+        else:
+            section_output = _build_import_group(
+                parsed, config, section, remove_imports, import_type, is_lazy=False
+            )
 
-        # PEP 810 lazy imports always follow all eager imports within the section.
-        lazy_section_output = _build_import_group(
-            parsed, config, section, remove_imports, import_type, is_lazy=True
-        )
+            # PEP 810 lazy imports always follow all eager imports within the section.
+            lazy_section_output = _build_import_group(
+                parsed, config, section, remove_imports, import_type, is_lazy=True
+            )
 
         if lazy_section_output:
             if section_output:

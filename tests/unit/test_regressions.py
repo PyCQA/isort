@@ -3429,3 +3429,150 @@ def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased()
         isort.code("import a as a\nimport a as b\n", remove_redundant_aliases=True)
         == "import a\nimport a as b\n"
     )
+
+
+def test_module_level_dunders_move_before_imports_issue_1980() -> None:
+    """PEP 8 places module level dunders between __future__ and other imports."""
+    test_input = """from __future__ import division
+
+import os
+import sys
+
+__all__ = ["dla"]
+__version__ = '0.1'
+__author__ = 'someone'
+"""
+    expected_output = """from __future__ import division
+
+__all__ = ["dla"]
+__version__ = '0.1'
+__author__ = 'someone'
+
+import os
+import sys
+"""
+    assert isort.code(test_input) == expected_output
+
+
+def test_multiline_module_level_dunders_move_before_imports_issue_1980() -> None:
+    """Multiline module level dunders move as one statement."""
+    test_input = """from __future__ import division
+
+import os
+import sys
+
+__all__ = [
+    "one",
+    "two",
+]
+__version__ = '0.1'
+__author__ = '''
+\tfirst name
+\tlast name
+'''
+"""
+    expected_output = """from __future__ import division
+
+__all__ = [
+    "one",
+    "two",
+]
+__version__ = '0.1'
+__author__ = '''
+\tfirst name
+\tlast name
+'''
+
+import os
+import sys
+"""
+    assert isort.code(test_input) == expected_output
+
+
+def test_module_level_dunders_that_use_imports_are_not_moved_issue_1980() -> None:
+    """A dunder that depends on an import must stay below every import."""
+    test_input = """from importlib import metadata
+
+__version__ = metadata.version("isort")
+__all__ = ["dla"]
+__author__ = 'someone'
+"""
+    assert isort.code(test_input) == test_input
+
+
+def test_module_level_dunders_move_before_imports_with_trailing_code_issue_1980() -> None:
+    """Dunders still move when the import block is followed by code."""
+    test_input = """import os
+
+__all__ = ["dla"]
+
+
+def main() -> None:
+    pass
+"""
+    expected_output = """__all__ = ["dla"]
+
+import os
+
+
+def main() -> None:
+    pass
+"""
+    assert isort.code(test_input) == expected_output
+
+
+@pytest.mark.parametrize(
+    ("test_input", "expected_output"),
+    [
+        # Leave dunders alone when moving them could change module initialization.
+        ('__all__ = ["x"]\n', '__all__ = ["x"]\n'),
+        (
+            'import os\n\n__all__ = __version__ = "1"\n',
+            'import os\n\n__all__ = __version__ = "1"\n',
+        ),
+        (
+            'import os\n\n(__all__, x) = (["x"], 1)\n',
+            'import os\n\n(__all__, x) = (["x"], 1)\n',
+        ),
+        (
+            'import os\n\n__all__: list[str]\n__version__ = "1"\n',
+            'import os\n\n__all__: list[str]\n__version__ = "1"\n',
+        ),
+        (
+            'import os\n\n__all__ += ["x"]\n__version__ = "1"\n',
+            'import os\n\n__all__ += ["x"]\n__version__ = "1"\n',
+        ),
+        ('from os import *\n\n__all__ = ["x"]\n', 'from os import *\n\n__all__ = ["x"]\n'),
+        (
+            'import os\n\n__all__ = [\n    "x",  # isort: skip\n]\n',
+            'import os\n\n__all__ = [\n    "x",  # isort: skip\n]\n',
+        ),
+        (
+            'import os\n\n# comment\n__all__ = ["x"]\n',
+            'import os\n\n# comment\n__all__ = ["x"]\n',
+        ),
+        (
+            'import os\n\nx = 1; __all__ = ["x"]\n',
+            'import os\n\nx = 1; __all__ = ["x"]\n',
+        ),
+        (
+            'import os\n\n__all__ = ["x"]; x = 1\n',
+            'import os\n\n__all__ = ["x"]; x = 1\n',
+        ),
+        ("import os\n\n__all__ = )\n", "import os\n\n__all__ = )\n"),
+        ("import os\n\n__all__ = [\n", "import os\n\n__all__ = [\n"),
+        ('import os\n\n__version__ = "1" + \\\n', 'import os\n\n__version__ = "1" + \\\n'),
+        # Move annotated and backslash-continued dunders as one statement.
+        (
+            'import os\n\n__all__: list[str] = ["x"]\n',
+            '__all__: list[str] = ["x"]\n\nimport os\n',
+        ),
+        (
+            'import os\n\n__version__ = "1" + \\\n    "2"\n',
+            '__version__ = "1" + \\\n    "2"\n\nimport os\n',
+        ),
+    ],
+)
+def test_module_level_dunder_edge_cases_issue_1980(test_input: str, expected_output: str) -> None:
+    """Dunders only move when doing so cannot change module initialization."""
+    assert isort.code(test_input) == expected_output

@@ -34,6 +34,7 @@ def test_file_contents() -> None:
         _,
         _,
         _,
+        _,
         change_count,
         original_line_count,
         _,
@@ -55,6 +56,16 @@ def test_file_contents_empty() -> None:
     parsed = parse.file_contents("", config=Config(default_section=""))
     assert parsed.in_lines == []
     assert parsed.original_line_count == 0
+
+
+def test_file_contents_keeps_unsafe_module_dunders_issue_1980() -> None:
+    unsupported = 'import os\n__all__: list[str]\n__version__ = "1"\n'
+    skipped = '__all__ = [\n    # isort: skip\n    "x",\n]\n'
+    without_imports = '__all__ = ["x"]\n'
+    for contents in (unsupported, skipped, without_imports):
+        parsed = parse.file_contents(contents, config=Config(default_section=""))
+        assert parsed.module_dunders == []
+        assert "__all__" in "\n".join(parsed.lines_without_imports)
 
 
 @pytest.mark.parametrize("line_separator", ["\n", "\r\n", "\r"])
