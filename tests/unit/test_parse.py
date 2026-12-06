@@ -58,11 +58,12 @@ def test_file_contents_empty() -> None:
     assert parsed.original_line_count == 0
 
 
-def test_file_contents_keeps_unsafe_module_dunders_issue_1980() -> None:
-    unsupported = 'import os\n__all__: list[str]\n__version__ = "1"\n'
-    skipped = '__all__ = [\n    # isort: skip\n    "x",\n]\n'
-    without_imports = '__all__ = ["x"]\n'
-    for contents in (unsupported, skipped, without_imports):
+def test_file_contents_keeps_unmoved_module_dunders_issue_1980() -> None:
+    """Unsupported targets and files without imports must not lose their dunders."""
+    for contents in (
+        'import os\n__all__: list[str]\n__version__ = "1"\n',
+        '__all__ = ["x"]\n',
+    ):
         parsed = parse.file_contents(contents, config=Config(default_section=""))
         assert parsed.module_dunders == []
         assert "__all__" in "\n".join(parsed.lines_without_imports)

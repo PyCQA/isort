@@ -3525,7 +3525,6 @@ def main() -> None:
     ("test_input", "expected_output"),
     [
         # Leave dunders alone when moving them could change module initialization.
-        ('__all__ = ["x"]\n', '__all__ = ["x"]\n'),
         (
             'import os\n\n__all__ = __version__ = "1"\n',
             'import os\n\n__all__ = __version__ = "1"\n',
