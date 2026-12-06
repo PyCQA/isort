@@ -47,7 +47,11 @@ def module_key(
         or (config.length_sort_straight and straight_import)
         or str(section_name).lower() in config.length_sort_sections
     )
-    _length_sort_maybe = (str(len(module_name)) + ":" + module_name) if length_sort else module_name
+    _length_sort_maybe = (
+        f"{_length_zero_padded_to_5_digits(module_name)}:{module_name}"
+        if length_sort
+        else module_name
+    )
     if module_name in config.force_to_top:
         top_prefix = f"A{config.force_to_top.index(module_name):05d}_"
     else:
@@ -98,7 +102,14 @@ def section_key(line: str, config: Config) -> str:
     elif not config.order_by_type:
         line = line.lower()
 
-    return f"{section}{len(line) if config.length_sort else ''}{line}"
+    return f"{section}{_length_zero_padded_to_5_digits(line) if config.length_sort else ''}{line}"
+
+
+def _length_zero_padded_to_5_digits(text: str) -> str:
+    # Zero-pad so that plain string comparison (sort_order="native") orders lengths numerically.
+    # 5 digits covers lengths up to 99,999, far beyond any real module name, imported name
+    # or unwrapped import statement.
+    return f"{len(text):05d}"
 
 
 def sort(
