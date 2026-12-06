@@ -3594,3 +3594,46 @@ def test_name_level_type_ignore_is_idempotent_issue_2694() -> None:
     assert isort.code(many_once) == many_once
     for imported_name in ("a", *many_names, "z"):
         assert imported_name in many_once
+
+    # Default GRID mode leaves the comment on the first name when wrapping splits
+    # after it, so earlier same-comment lines must stay separate and the output
+    # must remain stable on subsequent passes.
+    grid_source = (
+        f"from {module} import a\n"
+        f"from {module} import n0  # type: ignore[x]\n"
+        f"from {module} import n1  # type: ignore[x]\n"
+        f"from {module} import n2  # type: ignore[x]\n"
+        f"from {module} import z\n"
+    )
+    grid_expected = (
+        f"from {module} import a\n"
+        f"from {module} import n0  # type: ignore[x]\n"
+        f"from {module} import n1  # type: ignore[x]\n"
+        f"from {module} import (n2,  # type: ignore[x]\n"
+        "                                                         z)\n"
+    )
+    assert isort.code(grid_source) == grid_expected
+    assert isort.code(grid_expected) == grid_expected
+
+    # When GRID falls back to VERTICAL_GRID because the wrapped line exceeds
+    # line_length, the comment moves onto the opening parenthesis so the group
+    # merges in one pass.
+    grid_fallback = f"from {module} import (  # {comment}\n    alpha, beta, gamma)\n"
+    assert isort.code(middle) == grid_fallback
+    assert isort.code(grid_fallback) == grid_fallback
+
+    # Other wrap modes that keep the comment on the first name after wrapping
+    # also keep earlier same-comment lines separate and stay idempotent.
+    for multi_line_output, expected in (
+        (9, grid_source),
+        (
+            10,
+            f"from {module} import a\n"
+            f"from {module} import n0  # type: ignore[x]\n"
+            f"from {module} import n1  # type: ignore[x]\n"
+            f"from {module} import (n2,  # type: ignore[x]\n"
+            "    z)\n",
+        ),
+    ):
+        assert isort.code(grid_source, multi_line_output=multi_line_output) == expected
+        assert isort.code(expected, multi_line_output=multi_line_output) == expected

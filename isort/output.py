@@ -7,6 +7,7 @@ from isort.format import format_simplified
 
 from . import _parse_utils, parse, sorting, wrap, wrap_modes
 from .comments import add_to_line as with_comments
+from .comments import parse as parse_comments
 from .identify import STATEMENT_DECLARATIONS
 from .place import module_with_reason
 from .settings import DEFAULT_CONFIG, Config, format_section_comment
@@ -616,19 +617,61 @@ def _singleton_type_ignore_stays_on_name(
     return not hoists_to_parenthesis
 
 
+_FIRST_NAME_COMMENT_WRAP_MODES = frozenset(
+    {
+        wrap_modes.WrapModes.GRID,
+        wrap_modes.WrapModes.VERTICAL,
+        wrap_modes.WrapModes.VERTICAL_PREFIX_FROM_MODULE_IMPORT,
+        wrap_modes.WrapModes.HANGING_INDENT_WITH_PARENTHESES,
+    }
+)
+
+
 def _type_ignore_group_stays_separate(
-    import_start: str, group: list[str], comment: str, config: Config
+    import_start: str,
+    group: list[str],
+    comment: str,
+    config: Config,
+    *,
+    explode_on_wrap: bool = False,
 ) -> bool:
     """Return whether this predicted type-ignore group still carries the comment."""
     if len(group) == 1:
         return _singleton_type_ignore_stays_on_name(import_start, group[0], comment, config)
-    # Several names on one line attach the comment to the statement. Wrapped
-    # vertical mode is the exception: it leaves the comment on the first name.
-    single_line = f"{import_start}{', '.join(group)}{config.comment_prefix} {comment}"
+    if config.multi_line_output not in _FIRST_NAME_COMMENT_WRAP_MODES or explode_on_wrap:
+        return False
+    # Several names on one line attach the comment to the statement. Only a
+    # wrapped group whose formatted first line still leaves the comment on
+    # ``group[0]`` alone round-trips as a name-level comment.
+    single_line = with_comments(
+        [comment],
+        import_start + ", ".join(group),
+        removed=config.ignore_comments,
+        comment_prefix=config.comment_prefix,
+    )
     wraps = len(single_line) > config.line_length or (
         config.force_grid_wrap > 0 and len(group) >= config.force_grid_wrap
     )
-    return wraps and config.multi_line_output == wrap_modes.WrapModes.VERTICAL
+    if not wraps:
+        return False
+    formatted = wrap.import_statement(
+        import_start=import_start,
+        from_imports=group,
+        comments=[comment],
+        line_separator="\n",
+        config=config,
+    )
+    lines = formatted.split("\n")
+    if (
+        config.multi_line_output == wrap_modes.WrapModes.GRID
+        and max(len(import_line) for import_line in lines) > config.line_length
+    ):
+        return False
+    code, parsed_comment = parse_comments(lines[0].removeprefix("lazy "))
+    if not parsed_comment:
+        return False
+    line_parts = [part for part in _parse_utils.strip_syntax(code).strip().split(" ") if part]
+    return len(line_parts) == 2 and line_parts[-1] == group[0]
 
 
 def _type_ignore_split_round_trips(
@@ -642,6 +685,7 @@ def _type_ignore_split_round_trips(
     module_imports: Mapping[str, bool],
     as_imports: Mapping[str, list[str]],
     only_show_as_imports: bool,
+    explode_on_wrap: bool = False,
 ) -> bool:
     """Return whether splitting before this ``type: ignore`` survives a second pass.
 
@@ -681,7 +725,11 @@ def _type_ignore_split_round_trips(
             ):
                 group.append(later_name)
         stays_separate[index] = _type_ignore_group_stays_separate(
-            import_start, group, current_comment, config
+            import_start,
+            group,
+            current_comment,
+            config,
+            explode_on_wrap=explode_on_wrap,
         )
     return stays_separate[0]
 
@@ -910,6 +958,8 @@ def _with_from_imports_for_module(
                         module_imports=module_imports,
                         as_imports=as_imports,
                         only_show_as_imports=only_show_as_imports,
+                        explode_on_wrap=config.split_on_trailing_comma
+                        and (module in parsed.trailing_commas or config.include_trailing_comma),
                     )
                     if grouped_is_pragma and (
                         has_explanatory_comments
