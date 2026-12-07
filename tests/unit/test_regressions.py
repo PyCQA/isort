@@ -3637,3 +3637,31 @@ def test_name_level_type_ignore_is_idempotent_issue_2694() -> None:
     ):
         assert isort.code(grid_source, multi_line_output=multi_line_output) == expected
         assert isort.code(expected, multi_line_output=multi_line_output) == expected
+
+    # An aliased-only import after a name-level type ignore does not join the
+    # plain group, so the type ignore stays on its own name.
+    aliased_follower = (
+        "from x import a\nfrom x import b  # type: ignore[x]\nfrom x import c as c_alias\n"
+    )
+    assert isort.code(aliased_follower) == aliased_follower
+
+    # When ignore_comments strips the comment before wrapping, the group does
+    # not stay separate and merges in one pass.
+    ignored_source = (
+        f"from {module} import alpha\n"
+        f"from {module} import beta  # {comment}\n"
+        f"from {module} import gamma\n"
+    )
+    ignored_expected = (
+        f"from {module} import (alpha,\n"
+        "                                                         beta,\n"
+        "                                                         gamma)\n"
+    )
+    assert (
+        isort.code(ignored_source, multi_line_output=1, line_length=60, ignore_comments=True)
+        == ignored_expected
+    )
+    assert (
+        isort.code(ignored_expected, multi_line_output=1, line_length=60, ignore_comments=True)
+        == ignored_expected
+    )
