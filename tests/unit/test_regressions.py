@@ -629,6 +629,63 @@ from appsettings import AppSettings, ObjectSetting, StringSetting  # type: ignor
     assert "# type: ignore" in isort.code(test_input, combine_as_imports=True)
 
 
+def test_combine_as_force_single_line_keeps_aliased_import_comments_issue_2094() -> None:
+    """Trailing comments on aliased imports are kept with --combine-as and --force-single-line.
+
+    See: https://github.com/pycqa/isort/issues/2094
+    """
+    test_input = """
+from other_module import other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+from some_module import the_function as some_function  # type: ignore
+from some_other_module import another_function as yet_another_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+"""
+    expected_output = """
+from other_module import \\
+    other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+from some_module import the_function as some_function  # type: ignore
+from some_other_module import \\
+    another_function as \\
+    yet_another_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True)
+
+    assert output == expected_output
+    assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
+
+
+def test_combine_as_force_single_line_keeps_comment_on_wrapped_alias() -> None:
+    test_input = "from m import very_long_attribute_name as m  # important trailing comment"
+    expected_output = """from m import \\
+    very_long_attribute_name as \\
+    m  # important trailing comment
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True, line_length=40)
+
+    assert output == expected_output
+    assert (
+        isort.code(output, combine_as_imports=True, force_single_line=True, line_length=40)
+        == output
+    )
+
+
+def test_combine_as_force_single_line_keeps_comments_for_same_imported_name() -> None:
+    test_input = """from m import (
+    a as x,  # first
+    a as y,  # second
+)
+"""
+    expected_output = """from m import a as x  # first
+from m import a as y  # second
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True)
+
+    assert output == expected_output
+    assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
+
+
 def test_incorrect_grouping_when_comments_issue_1396() -> None:
     """Test to ensure isort groups import correct independent of the comments present.
     See: https://github.com/pycqa/isort/issues/1396
@@ -2950,6 +3007,86 @@ def test_hanging_indent_with_parentheses_keeps_syntax_out_of_trailing_comments()
                     ast.parse(output)  # must never raise
 
 
+def test_semicolon_from_backslash_continuation_emitted_as_is_issue_1918() -> None:
+    """A semicolon introduced by a backslash continuation is not an import.
+
+    The continuation must not be parsed for names; the lines go out unchanged.
+    See: https://github.com/PyCQA/isort/issues/1918
+    """
+    source = """\
+from os import \\
+    name; print(name)
+"""
+    assert isort.code(source) == source
+
+
+def test_semicolon_continuation_keeps_hash_inside_string_issue_1918() -> None:
+    """A ``#`` inside a string is code, not a comment boundary.
+
+    Parsing the continuation for names would truncate the string at ``#`` and
+    emit broken code, so the raw lines must go out unchanged.
+    See: https://github.com/PyCQA/isort/issues/1918
+    """
+    source = """\
+from os import \\
+    name; x = "a#b"
+"""
+    assert isort.code(source) == source
+
+
+def test_straight_continuation_keeps_leading_comment_above_import_issue_1918() -> None:
+    """Moving a leading comment must not leave the import below the code it feeds.
+
+    The continuation advances ``index`` past the import line, so the straight-import
+    branch has to compare ``statement_index`` when correcting ``import_index``.
+    """
+    source = """\
+x = 1
+y = 2
+z = 3
+# imports for the example
+import a, \\
+    b
+print(b)
+"""
+    expected = """\
+x = 1
+y = 2
+z = 3
+# imports for the example
+import a
+import b
+
+print(b)
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_semicolon_continuation_does_not_shift_later_imports_issue_1918() -> None:
+    """A skipped construct must not claim the import insertion point.
+
+    Imports after it sort among themselves and stay after it.
+    See: https://github.com/PyCQA/isort/issues/1918
+    """
+    source = """\
+from os import \\
+    name; print(name)
+import b
+import a
+"""
+    expected = """\
+from os import \\
+    name; print(name)
+import a
+import b
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
 def test_wrap_modes_9_and_10_keep_a_trailing_noqa_comment_on_a_single_import() -> None:
     """``multi_line_output`` 9 and 10 must not drop the comment of a single import.
 
@@ -3276,6 +3413,22 @@ def test_trailing_comma_on_aliased_only_import_does_not_explode_plain_imports_is
     assert isort.code(
         "from requests import (Z as Z,)\n", profile="black", remove_redundant_aliases=True
     ) == ("from requests import (\n    Z,\n)\n")
+
+
+def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased() -> None:
+    """A plain import that shares its line with an alias was treated as alias-only."""
+    assert isort.code("import x as y, a\nimport a as b\n") == (
+        "import a\nimport a as b\nimport x as y\n"
+    )
+    assert isort.code("import a as b, a\n") == "import a\nimport a as b\n"
+    assert isort.code("import a, a as b\n") == "import a\nimport a as b\n"
+    assert isort.code("lazy import x as y, a\nlazy import a as b\n") == (
+        "lazy import a\nlazy import a as b\nlazy import x as y\n"
+    )
+    assert (
+        isort.code("import a as a\nimport a as b\n", remove_redundant_aliases=True)
+        == "import a\nimport a as b\n"
+    )
 
 
 def _from_import_bindings(code: str) -> dict[str, str]:

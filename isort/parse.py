@@ -75,6 +75,9 @@ class ParsedContent(NamedTuple):
     sections: tuple[str, ...]
     verbose_output: list[str]
     trailing_commas: set[str]
+    lazy_as_map: dict[str, dict[str, list[str]]]
+    lazy_categorized_comments: "CommentsDict"
+    lazy_trailing_commas: set[str]
 
 
 # Ignore DeepSource cyclomatic complexity check for this function. It is one
@@ -99,10 +102,6 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
 
     place_imports: dict[str, list[str]] = {}
     import_placements: dict[str, str] = {}
-    as_map: dict[str, dict[str, list[str]]] = {
-        "straight": defaultdict(list),
-        "from": defaultdict(list),
-    }
     imports: OrderedDict[str, ParsedImports] = OrderedDict()
     verbose_output: list[str] = []
 
@@ -113,14 +112,17 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             "lazy_straight": OrderedDict(),
             "lazy_from": OrderedDict(),
         }
-    categorized_comments: CommentsDict = {
-        "from": {},
-        "straight": {},
-        "nested": {},
-        "above": {"straight": {}, "from": {}},
-    }
 
-    trailing_commas: set[str] = set()
+    # An eager and a lazy import of the same module are separate statements, so their aliases,
+    # comments and trailing commas are kept apart, keyed by ``is_lazy``.
+    as_maps: dict[bool, dict[str, dict[str, list[str]]]] = {
+        lazy: {"straight": defaultdict(list), "from": defaultdict(list)} for lazy in (False, True)
+    }
+    comments_dicts: dict[bool, CommentsDict] = {
+        lazy: {"from": {}, "straight": {}, "nested": {}, "above": {"straight": {}, "from": {}}}
+        for lazy in (False, True)
+    }
+    trailing_comma_sets: dict[bool, set[str]] = {lazy: set() for lazy in (False, True)}
 
     index = 0
     import_index = -1
@@ -217,9 +219,10 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                     if type_of_import is _ImportType.LAZY_STRAIGHT
                     else _ImportType.FROM
                 )
+            as_map = as_maps[is_lazy]
+            categorized_comments = comments_dicts[is_lazy]
+            trailing_commas = trailing_comma_sets[is_lazy]
 
-            if import_index == -1:
-                import_index = index - 1
             nested_comments = {}
             import_string, comment = parse_comments(line)
             comments = [comment] if comment is not None else []
@@ -251,6 +254,15 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                     ):
                         nested_comments[stripped_line] = extra_line.comment
 
+            # Preserve original formatting when semicolons appear in import_string but not statement
+            if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:
+                out_lines.append(raw_lines[0])
+                out_lines.extend(in_lines[statement_index:index])
+                continue
+
+            if import_index == -1:
+                import_index = statement_index - 1
+
             if type_of_import is _ImportType.FROM:
                 import_string = normalize_from_import_string(import_string)
                 if "import " not in import_string:
@@ -264,12 +276,13 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
 
             attach_comments_to: list[str] | None = None
             direct_imports = just_imports[1:]
+            # Straight imports that only bind an alias on this line; the others are plain imports.
+            aliased_modules: list[str] = []
             # Names whose redundant alias is dropped, so they are written as plain imports.
             unaliased_imports: list[str] = []
             straight_import = True
             top_level_module = ""
             if "as" in just_imports and (just_imports.index("as") + 1) < len(just_imports):
-                straight_import = False
                 while "as" in just_imports:
                     nested_module = None
                     as_index = just_imports.index("as")
@@ -299,14 +312,32 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         as_name = just_imports[as_index + 1]
                         if module == as_name and config.remove_redundant_aliases:
                             pass
-                        elif as_name not in as_map["straight"][module]:
-                            as_map["straight"][module].append(as_name)
+                        else:
+                            aliased_modules.append(module)
+                            if as_name not in as_map["straight"][module]:
+                                as_map["straight"][module].append(as_name)
 
                     if comments and attach_comments_to is None:
                         if nested_module and config.combine_as_imports:
-                            attach_comments_to = categorized_comments["from"].setdefault(
-                                f"{top_level_module}.__combined_as__", []
-                            )
+                            if (
+                                config.force_single_line
+                                and top_level_module not in config.single_line_exclusions
+                                and not direct_imports
+                            ):
+                                nested_for_module = categorized_comments["nested"].setdefault(
+                                    top_level_module, {}
+                                )
+                                existing_comment = nested_for_module.get(full_name, "")
+                                nested_for_module[full_name] = (
+                                    f"{existing_comment}"
+                                    f"{'; ' if existing_comment else ''}"
+                                    f"{'; '.join(comments)}"
+                                )
+                                comments = []
+                            else:
+                                attach_comments_to = categorized_comments["from"].setdefault(
+                                    f"{top_level_module}.__combined_as__", []
+                                )
                         else:
                             if type_of_import is _ImportType.FROM or (
                                 config.remove_redundant_aliases and as_name == module.split(".")[-1]
@@ -444,7 +475,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                                 last = out_lines[-1].rstrip()
                             else:
                                 last = ""
-                        if index - 1 == import_index:
+                        if statement_index - 1 == import_index:
                             import_index -= len(
                                 categorized_comments["above"]["straight"].get(module, [])
                             )
@@ -478,6 +509,11 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                     import_bucket: Literal["lazy_straight", "straight"] = (
                         "lazy_straight" if is_lazy else "straight"
                     )
+                    if module in aliased_modules:
+                        aliased_modules.remove(module)
+                        straight_import = False
+                    else:
+                        straight_import = True
                     straight_import |= imports[placed_module][import_bucket].get(module, False)
                     imports[placed_module][import_bucket][module] = straight_import
 
@@ -489,13 +525,16 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
         import_index=import_index,
         place_imports=place_imports,
         import_placements=import_placements,
-        as_map=as_map,
+        as_map=as_maps[False],
         imports=imports,
-        categorized_comments=categorized_comments,
+        categorized_comments=comments_dicts[False],
         change_count=change_count,
         original_line_count=original_line_count,
         line_separator=line_separator,
         sections=config.sections,
         verbose_output=verbose_output,
-        trailing_commas=trailing_commas,
+        trailing_commas=trailing_comma_sets[False],
+        lazy_as_map=as_maps[True],
+        lazy_categorized_comments=comments_dicts[True],
+        lazy_trailing_commas=trailing_comma_sets[True],
     )
