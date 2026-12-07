@@ -15,11 +15,15 @@ class NormalizeLineResult(NamedTuple):
 
 def normalize_line(raw_line: str) -> NormalizeLineResult:
     """Normalizes import related statements in the provided line."""
-    line = re.sub(r"from(\.+)cimport ", r"from \g<1> cimport ", raw_line)
-    line = re.sub(r"from(\.+)import ", r"from \g<1> import ", line)
-    line = line.replace("import*", "import *")
-    line = re.sub(r" (\.+)import ", r" \g<1> import ", line)
-    line = re.sub(r" (\.+)cimport ", r" \g<1> cimport ", line)
+    # Each regular expression below needs a dot, so skip them for a line without one.
+    if "." in raw_line:
+        line = re.sub(r"from(\.+)cimport ", r"from \g<1> cimport ", raw_line)
+        line = re.sub(r"from(\.+)import ", r"from \g<1> import ", line)
+        line = line.replace("import*", "import *")
+        line = re.sub(r" (\.+)import ", r" \g<1> import ", line)
+        line = re.sub(r" (\.+)cimport ", r" \g<1> cimport ", line)
+    else:
+        line = raw_line.replace("import*", "import *")
     line = line.replace("\t", " ")
     return NormalizeLineResult(normalized_line=line, raw_line=raw_line)
 
