@@ -987,6 +987,17 @@ def test_quotes_in_file() -> None:
     assert isort.code(test_input) == test_input
 
 
+@pytest.mark.parametrize("line_separator", ["\n", "\r\n"])
+@pytest.mark.parametrize("final_newline", [False, True])
+def test_preserve_final_newline_after_imports(line_separator: str, final_newline: bool) -> None:
+    final_line = "print(os.environ)" + (line_separator if final_newline else "")
+    source = line_separator.join(("import sys", "import os", final_line))
+    expected = line_separator.join(("import os", "import sys", "", final_line))
+
+    assert isort.code(source) == expected
+    assert api.check_code_string(expected)
+
+
 def test_check_newline_in_imports(capsys: pytest.CaptureFixture[str]) -> None:
     """Ensure tests works correctly when new lines are in imports."""
     test_input = "from lib1 import (\n    sub1,\n    sub2,\n    sub3\n)\n"
@@ -1741,7 +1752,7 @@ def test_atomic_mode() -> None:
     assert isort.code(test_input, atomic=True) == ("from a import e, f\nfrom b import c, d\n")
 
     # with syntax error content is not changed
-    test_input += "while True print 'Hello world'"  # blatant syntax error
+    test_input += "while True print 'Hello world'\n"  # blatant syntax error
     with pytest.raises(ExistingSyntaxErrors):
         isort.code(test_input, atomic=True)
 

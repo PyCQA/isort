@@ -548,6 +548,15 @@ def process(
                         import_type="cimport" if cimports else "import",
                     )
                     if not (import_section.strip() and not sorted_import_section):
+                        if (
+                            not indent
+                            and line
+                            and not line.endswith(("\n", "\r"))
+                            and sorted_import_section.endswith(line + line_separator)
+                        ):
+                            sorted_import_section = sorted_import_section.removesuffix(
+                                line_separator
+                            )
                         if indent:
                             if next_import_section and not next_indent:
                                 # The blank lines before the less indented section that
