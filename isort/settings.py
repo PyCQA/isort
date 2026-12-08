@@ -650,7 +650,7 @@ class Config(_Config):
                 for pattern in self._parse_known_pattern(known_pattern)
             ]
             for known_pattern in known_patterns:
-                regexp = "^" + known_pattern.replace("*", ".*").replace("?", ".?") + "$"
+                regexp = _known_pattern_to_regex(known_pattern)
                 self._known_patterns.append((re.compile(regexp), placement))
 
         return self._known_patterns
@@ -744,6 +744,25 @@ class Config(_Config):
             patterns = [pattern]
 
         return patterns
+
+
+def _known_pattern_to_regex(known_pattern: str) -> str:
+    """Translate a known-module pattern into an anchored regular expression.
+
+    Only ``*`` and ``?`` act as wildcards; every other character matches itself.
+    Without escaping, characters such as ``.`` or ``(`` kept their regular
+    expression meaning, so dotted patterns over-matched and patterns with an
+    unbalanced parenthesis raised a bare ``re.PatternError`` (issue #2824).
+    """
+    parts: list[str] = []
+    for character in known_pattern:
+        if character == "*":
+            parts.append(".*")
+        elif character == "?":
+            parts.append(".?")
+        else:
+            parts.append(re.escape(character))
+    return "^" + "".join(parts) + "$"
 
 
 def _get_str_to_type_converter(setting_name: str) -> Callable[[object], object]:

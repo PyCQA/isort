@@ -609,3 +609,32 @@ def test_section_comments_respect_comment_prefix() -> None:
     )
     assert prefixed.section_comments == ("## Standard Library",)
     assert prefixed.section_comments_end == ("## Standard Library End",)
+
+
+def test_known_pattern_metacharacters_are_literal_issue_2824() -> None:
+    """Only * and ? act as wildcards in known-module patterns (issue #2824)."""
+    config = Config(known_first_party=frozenset({"my.company.app"}))
+
+    assert place_module("my.company.app", config=config) == "FIRSTPARTY"
+    # A dot must match only itself, not arbitrary characters.
+    assert place_module("my-company-app", config=config) == "THIRDPARTY"
+    assert place_module("myXcompanyXapp", config=config) == "THIRDPARTY"
+
+
+def test_known_pattern_unbalanced_metacharacter_does_not_crash_issue_2824() -> None:
+    """An unbalanced parenthesis is a literal, not a broken regex (issue #2824)."""
+    config = Config(known_first_party=frozenset({"foo("}))
+
+    assert place_module("foo(", config=config) == "FIRSTPARTY"
+    assert place_module("foo", config=config) == "THIRDPARTY"
+
+
+def test_known_pattern_wildcards_still_match_issue_2824() -> None:
+    """* and ? keep their wildcard semantics after metacharacter escaping."""
+    config = Config(known_first_party=frozenset({"app_*", "mod?le"}))
+
+    assert place_module("app_sub.ext", config=config) == "FIRSTPARTY"
+    assert place_module("app_ext", config=config) == "FIRSTPARTY"
+    assert place_module("module", config=config) == "FIRSTPARTY"
+    assert place_module("modle", config=config) == "FIRSTPARTY"
+    assert place_module("application", config=config) == "THIRDPARTY"
