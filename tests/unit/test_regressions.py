@@ -2628,6 +2628,31 @@ def test_sort_reexports_preserves_comment_after_non_ascii_name() -> None:
     assert isort.code(source, sort_reexports=True) == '__all__ = ["a", "漢字"]  # keep\n'
 
 
+@pytest.mark.parametrize(
+    ("source", "expected", "encoding"),
+    [
+        (
+            'import sys\nimport os\n__all__ = ["漢", "a"]',
+            'import os\nimport sys\n\n__all__ = ["a", "漢"]',
+            "utf-8",
+        ),
+        (
+            '__all__ = ["é", "a"]  # keep\r\n\r\nvalue = 1\r\n',
+            '__all__ = ["a", "é"]  # keep\r\n\r\nvalue = 1\r\n',
+            "utf-8-sig",
+        ),
+    ],
+)
+def test_sort_reexports_keeps_assignment_name_in_file(
+    tmp_path: Path, source: str, expected: str, encoding: str
+) -> None:
+    path = tmp_path / "__init__.py"
+    path.write_bytes(source.encode(encoding))
+
+    assert isort.file(path, sort_reexports=True)
+    assert path.read_bytes() == expected.encode(encoding)
+
+
 def test_literal_sort_preserves_layout_with_unicode_line_separator() -> None:
     source = '# isort: list\r\nitems = [\r\n    "z",\r\n    "a\u2028b",\r\n]  # keep\r\n'
     expected = '# isort: list\r\nitems = [\r\n    "a\u2028b",\r\n    "z",\r\n]  # keep\r\n'
