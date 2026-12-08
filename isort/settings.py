@@ -577,13 +577,13 @@ class Config(_Config):
 
     def is_skipped(self, file_path: Path) -> bool:
         """Returns True if the file and/or folder should be skipped based on current settings."""
-        if self._matches_skip(file_path):
-            return True
-
         if not (file_path.is_file() or file_path.is_dir() or file_path.is_symlink()):
             return True
 
-        return self._is_gitignored(file_path)
+        return self.is_excluded(file_path)
+
+    def is_excluded(self, file_path: Path) -> bool:
+        return self._matches_skip(file_path) or self._is_gitignored(file_path)
 
     def _matches_skip(self, file_path: Path) -> bool:
         """Match configured paths, path components, and glob patterns."""

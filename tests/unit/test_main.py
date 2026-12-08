@@ -1013,6 +1013,22 @@ def test_stream_skip_file_check(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert not error
 
 
+def test_stream_filename_not_on_disk(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    unsaved_file = tmp_path / "new_module.py"
+    main.main(["-", "--filename", str(unsaved_file)], stdin=as_stream("import b\nimport a\n"))
+    out, error = capsys.readouterr()
+    assert out == "import a\nimport b\n"
+    assert not error
+
+    with pytest.raises(SystemExit):
+        main.main(
+            ["-", "--check-only", "--filename", str(unsaved_file)],
+            stdin=as_stream("import b\nimport a\n"),
+        )
+    out, error = capsys.readouterr()
+    assert "Imports are incorrectly sorted" in error
+
+
 def test_only_modified_flag(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     # ensures there is no verbose output for correct files with only-modified flag
 
