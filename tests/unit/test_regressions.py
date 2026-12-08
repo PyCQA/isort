@@ -3440,3 +3440,239 @@ def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased()
         isort.code("import a as a\nimport a as b\n", remove_redundant_aliases=True)
         == "import a\nimport a as b\n"
     )
+
+
+def test_name_level_type_ignore_is_idempotent_issue_2694() -> None:
+    """A name-level ``type: ignore`` on a long import must settle in one pass.
+
+    ``isort --check`` was rejecting isort's own output: the first pass put the
+    comment on the opening parenthesis, and the next pass read that as a comment
+    on every name from the module. See https://github.com/PyCQA/isort/issues/2694.
+    """
+    module = "pkg.submodule.submodule.submodule.submodule"
+    comment = "type: ignore[import-untyped]"
+    merged = f"from {module} import (  # {comment}\n    alpha,\n    beta,\n    gamma,\n)\n"
+    reported = f"from {module} import (\n    alpha,  # {comment}\n    beta, gamma\n)\n"
+    assert isort.code(reported, profile="black") == merged
+    assert isort.code(merged, profile="black") == merged
+
+    middle = f"from {module} import (\n    alpha,\n    beta,  # {comment}\n    gamma,\n)\n"
+    assert isort.code(middle, profile="black") == merged
+    assert isort.code(merged, profile="black") == merged
+
+    # A comment on the last name still fits on that name under the black profile,
+    # so it must not be pulled onto the earlier names.
+    last_name = (
+        f"from {module} import (\n"
+        "    alpha,\n"
+        "    beta,\n"
+        ")\n"
+        f"from {module} import (\n"
+        f"    gamma,  # {comment}\n"
+        ")\n"
+    )
+    last_source = f"from {module} import (\n    alpha,\n    beta,\n    gamma,  # {comment}\n)\n"
+    assert isort.code(last_source, profile="black") == last_name
+    assert isort.code(last_name, profile="black") == last_name
+
+    # Identical comments that wrapping hoists onto the parenthesis merge once.
+    for multi_line_output, body in (
+        (3, "    alpha,\n    beta\n"),
+        (5, "    alpha, beta\n"),
+    ):
+        both = f"from {module} import (\n    alpha,  # {comment}\n    beta,  # {comment}\n)\n"
+        expected = f"from {module} import (  # {comment}\n{body})\n"
+        assert isort.code(both, multi_line_output=multi_line_output, line_length=88) == expected
+        assert isort.code(expected, multi_line_output=multi_line_output, line_length=88) == expected
+
+    # Short imports keep each type ignore on its own name.
+    separate = (
+        "from x import a  # type: ignore[attr-defined]\n"
+        "from x import b  # type: ignore[attr-defined]\n"
+    )
+    assert isort.code(separate) == separate
+
+    # A later uncommented name makes the comment describe the whole statement.
+    # That is already where the second pass landed, so the first pass must too.
+    short_middle = (
+        "from x import a\nfrom x import b  # type: ignore[attr-defined]\nfrom x import c\n"
+    )
+    short_fixed = "from x import a, b, c  # type: ignore[attr-defined]\n"
+    assert isort.code(short_middle) == short_fixed
+    assert isort.code(short_fixed) == short_fixed
+
+    # Vertical mode keeps the comment on the name, so the earlier name stays put.
+    vertical = (
+        f"from {module} import alpha\n"
+        f"from {module} import (beta,  # {comment}\n"
+        "                                                         gamma)\n"
+    )
+    assert isort.code(middle, multi_line_output=1, line_length=88) == vertical
+    assert isort.code(vertical, multi_line_output=1, line_length=88) == vertical
+
+    # A later name with the same type: ignore, followed by an uncommented name,
+    # must not be treated as a new singleton. That left the earlier name out on
+    # the first pass and folded it into the comment on the second.
+    same_comment_source = (
+        "from x import (\n    a,\n    b,  # type: ignore[x]\n    c,  # type: ignore[x]\n    d,\n)\n"
+    )
+    same_comment_lines = (
+        "from x import a\n"
+        "from x import b  # type: ignore[x]\n"
+        "from x import c  # type: ignore[x]\n"
+        "from x import d\n"
+    )
+    same_comment_black = "from x import (  # type: ignore[x]\n    a,\n    b,\n    c,\n    d,\n)\n"
+    same_comment_flat = "from x import a, b, c, d  # type: ignore[x]\n"
+    assert isort.code(same_comment_source, profile="black") == same_comment_black
+    assert isort.code(same_comment_black, profile="black") == same_comment_black
+    assert isort.code(same_comment_lines, profile="black") == same_comment_flat
+    assert isort.code(same_comment_source) == same_comment_flat
+    assert isort.code(same_comment_lines) == same_comment_flat
+    assert isort.code(same_comment_flat) == same_comment_flat
+    for multi_line_output in (1, 3, 5):
+        assert (
+            isort.code(same_comment_source, multi_line_output=multi_line_output, line_length=88)
+            == same_comment_flat
+        )
+        assert (
+            isort.code(same_comment_lines, multi_line_output=multi_line_output, line_length=88)
+            == same_comment_flat
+        )
+        assert (
+            isort.code(same_comment_flat, multi_line_output=multi_line_output, line_length=88)
+            == same_comment_flat
+        )
+
+    assert isort.code(same_comment_flat, profile="black") == same_comment_flat
+
+    # Without a later uncommented name, the same comments stay on their own
+    # names. The first pass must not fold them together.
+    no_follower_source = (
+        "from x import (\n    a,\n    b,  # type: ignore[x]\n    c,  # type: ignore[x]\n)\n"
+    )
+    no_follower_lines = (
+        "from x import a\nfrom x import b  # type: ignore[x]\nfrom x import c  # type: ignore[x]\n"
+    )
+    no_follower_black = (
+        "from x import (\n    a,\n)\n"
+        "from x import b  # type: ignore[x]\n"
+        "from x import c  # type: ignore[x]\n"
+    )
+    assert isort.code(no_follower_source) == no_follower_lines
+    assert isort.code(no_follower_lines) == no_follower_lines
+    assert isort.code(no_follower_source, profile="black") == no_follower_black
+    assert isort.code(no_follower_black, profile="black") == no_follower_black
+    assert isort.code(no_follower_lines, profile="black") == no_follower_lines
+
+    # Two names that already carry the same type: ignore also stay split.
+    both_commented_source = (
+        "from x import (\n    a,  # type: ignore[x]\n    b,  # type: ignore[x]\n)\n"
+    )
+    both_commented = "from x import a  # type: ignore[x]\nfrom x import b  # type: ignore[x]\n"
+    assert isort.code(both_commented_source) == both_commented
+    assert isort.code(both_commented) == both_commented
+    assert isort.code(both_commented_source, profile="black") == both_commented
+    assert isort.code(both_commented, profile="black") == both_commented
+
+    # When a same-comment name sorts after the plain name, separate lines stay
+    # as two statements. That was already stable before this change.
+    sort_after_lines = (
+        "from x import a\n"
+        "from x import d  # type: ignore[x]\n"
+        "from x import b  # type: ignore[x]\n"
+        "from x import c\n"
+    )
+    sort_after_flat = (
+        "from x import a, b, c  # type: ignore[x]\nfrom x import d  # type: ignore[x]\n"
+    )
+    assert isort.code(sort_after_lines, profile="black") == sort_after_flat
+    assert isort.code(sort_after_flat, profile="black") == sort_after_flat
+    assert isort.code(sort_after_lines) == sort_after_flat
+    assert isort.code(sort_after_flat) == sort_after_flat
+
+    # Many identical type ignores plus one uncommented name must stay fast and
+    # settle in one pass.
+    many_names = [f"n{index:02d}" for index in range(30)]
+    many_source = "".join(
+        ["from x import a\n"]
+        + [f"from x import {name}  # type: ignore[x]\n" for name in many_names]
+        + ["from x import z\n"]
+    )
+    many_once = isort.code(many_source)
+    assert many_once.count("from x import") == 1
+    assert "type: ignore[x]" in many_once
+    assert isort.code(many_once) == many_once
+    for imported_name in ("a", *many_names, "z"):
+        assert imported_name in many_once
+
+    # Default GRID mode leaves the comment on the first name when wrapping splits
+    # after it, so earlier same-comment lines must stay separate and the output
+    # must remain stable on subsequent passes.
+    grid_source = (
+        f"from {module} import a\n"
+        f"from {module} import n0  # type: ignore[x]\n"
+        f"from {module} import n1  # type: ignore[x]\n"
+        f"from {module} import n2  # type: ignore[x]\n"
+        f"from {module} import z\n"
+    )
+    grid_expected = (
+        f"from {module} import a\n"
+        f"from {module} import n0  # type: ignore[x]\n"
+        f"from {module} import n1  # type: ignore[x]\n"
+        f"from {module} import (n2,  # type: ignore[x]\n"
+        "                                                         z)\n"
+    )
+    assert isort.code(grid_source) == grid_expected
+    assert isort.code(grid_expected) == grid_expected
+
+    # When GRID falls back to VERTICAL_GRID because the wrapped line exceeds
+    # line_length, the comment moves onto the opening parenthesis so the group
+    # merges in one pass.
+    grid_fallback = f"from {module} import (  # {comment}\n    alpha, beta, gamma)\n"
+    assert isort.code(middle) == grid_fallback
+    assert isort.code(grid_fallback) == grid_fallback
+
+    # Other wrap modes that keep the comment on the first name after wrapping
+    # also keep earlier same-comment lines separate and stay idempotent.
+    for multi_line_output, expected in (
+        (9, grid_source),
+        (
+            10,
+            f"from {module} import a\n"
+            f"from {module} import n0  # type: ignore[x]\n"
+            f"from {module} import n1  # type: ignore[x]\n"
+            f"from {module} import (n2,  # type: ignore[x]\n"
+            "    z)\n",
+        ),
+    ):
+        assert isort.code(grid_source, multi_line_output=multi_line_output) == expected
+        assert isort.code(expected, multi_line_output=multi_line_output) == expected
+
+    # An aliased-only import after a name-level type ignore does not join the
+    # plain group, so the type ignore stays on its own name.
+    aliased_follower = (
+        "from x import a\nfrom x import b  # type: ignore[x]\nfrom x import c as c_alias\n"
+    )
+    assert isort.code(aliased_follower) == aliased_follower
+
+    # When ignore_comments strips the comment before wrapping, the group does
+    # not stay separate and merges in one pass.
+    ignored_source = (
+        f"from {module} import alpha\n"
+        f"from {module} import beta  # {comment}\n"
+        f"from {module} import gamma\n"
+    )
+    ignored_expected = (
+        f"from {module} import (alpha,\n"
+        "                                                         beta,\n"
+        "                                                         gamma)\n"
+    )
+    assert (
+        isort.code(ignored_source, multi_line_output=1, line_length=60, ignore_comments=True)
+        == ignored_expected
+    )
+    assert (
+        isort.code(ignored_expected, multi_line_output=1, line_length=60, ignore_comments=True)
+        == ignored_expected
+    )
