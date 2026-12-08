@@ -3440,3 +3440,27 @@ def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased()
         isort.code("import a as a\nimport a as b\n", remove_redundant_aliases=True)
         == "import a\nimport a as b\n"
     )
+
+
+@pytest.mark.parametrize("prefix", ["", "r", "R", "u", "U"])
+@pytest.mark.parametrize("quote", ['"""', "'''", '"', "'"])
+def test_float_to_top_keeps_a_prefixed_or_single_quoted_module_docstring_first(
+    prefix: str, quote: str
+) -> None:
+    """``float_to_top`` floated imports above a one-line module docstring written with a
+    prefix (``r'''Doc.'''``) or with single quotes (``'Doc.'``), so the module lost its
+    ``__doc__``, and ``--check`` failed on a file whose imports were already in place.
+    """
+    docstring = f"{prefix}{quote}Doc.{quote}\n"
+    expected = docstring + "import os\nimport sys\n\nx = 1\n"
+
+    assert isort.code(docstring + "import sys\nx = 1\nimport os\n", float_to_top=True) == expected
+    assert isort.check_code(expected, float_to_top=True)
+    assert ast.get_docstring(ast.parse(expected)) == "Doc."
+
+
+@pytest.mark.parametrize("line", ['"".join([])', 'f"{1}"', 'b"bytes"', '"x".upper()'])
+def test_float_to_top_still_floats_above_code_that_starts_with_a_string(line: str) -> None:
+    """Only a docstring holds the floated imports below it: a statement that merely starts
+    with a string literal is code, as it was before the docstring check took prefixes."""
+    assert isort.code(f"{line}\nimport os\n", float_to_top=True) == f"import os\n\n{line}\n"
