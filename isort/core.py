@@ -221,10 +221,9 @@ def process(
     stripped_line: str = ""
     end_of_file: bool = False
     lines_before: list[str] = []
-    is_reexport: bool = False
-    reexport_rollback: int = 0
 
     for index, line in enumerate(chain(input_stream, (None,))):
+        starts_reexport = False
         if line is None:
             if index == 0 and not config.force_adds:
                 return False
@@ -235,12 +234,6 @@ def process(
             line_separator = parse._infer_line_separator(line, line_separator)
 
             if code_sorting and code_sorting_section:
-                if is_reexport:
-                    # Clamp to 0: in check mode the output is a no-op stream whose tell()
-                    # stays 0, so an unclamped rollback would seek to a negative position
-                    # and raise ValueError. See PR #2576.
-                    output_stream.seek(max(0, output_stream.tell() - reexport_rollback))
-                    reexport_rollback = 0
                 sorted_code = textwrap.indent(
                     isort.literal.assignment(
                         code_sorting_section,
@@ -257,13 +250,6 @@ def process(
                     ignore_whitespace=config.ignore_whitespace,
                 )
                 output_stream.write(sorted_code)
-                if (
-                    is_reexport
-                    # Check if we need to truncate. If we're redirecting to `devnull` we don't need
-                    # to and don't want to call `truncate()` on it, as it will raise an exception.
-                    and output_stream.tell() > 0
-                ):
-                    output_stream.truncate()
         else:
             stripped_line = line.strip()
             line_separator = parse._infer_line_separator(line, line_separator)
@@ -329,8 +315,7 @@ def process(
                     code_sorting_indent = line[: -len(line.lstrip())]
                     not_imports = True
                     code_sorting_section += line
-                    reexport_rollback = len(line)
-                    is_reexport = True
+                    starts_reexport = True
                 elif code_sorting:
                     if not stripped_line:
                         sorted_code = textwrap.indent(
@@ -348,25 +333,11 @@ def process(
                             line_separator=line_separator,
                             ignore_whitespace=config.ignore_whitespace,
                         )
-                        if is_reexport:
-                            # Clamp to 0 so check mode's no-op output stream (tell() == 0)
-                            # cannot produce a negative seek position. See PR #2576.
-                            output_stream.seek(max(0, output_stream.tell() - reexport_rollback))
-                            reexport_rollback = 0
                         output_stream.write(sorted_code)
-                        if (
-                            is_reexport
-                            # Check if we need to truncate. If we're redirecting to `devnull` we
-                            # don't need to and don't want to call `truncate()` on it, as it will
-                            # raise an exception.
-                            and output_stream.tell() > 0
-                        ):
-                            output_stream.truncate()
                         not_imports = True
                         code_sorting = False
                         code_sorting_section = ""
                         code_sorting_indent = ""
-                        is_reexport = False
                     else:
                         code_sorting_section += line
                         line = ""
@@ -472,6 +443,7 @@ def process(
                     not_imports = True
 
         if not_imports:
+            line_to_write = "" if starts_reexport else line
             above_import_section: str = ""
             if not was_in_quote and config.lines_before_imports > -1:
                 # A pending ``next_import_section`` means ``line`` was emptied because an
@@ -517,8 +489,9 @@ def process(
                     add_imports = []
 
                 if not indent:
-                    import_section += line
-                    raw_import_section += line
+                    following_line = line if contains_imports else line_to_write
+                    import_section += following_line
+                    raw_import_section += following_line
                 if not contains_imports:
                     output_stream.write(above_import_section + import_section)
 
@@ -565,6 +538,10 @@ def process(
                             line_separator=line_separator,
                             ignore_whitespace=config.ignore_whitespace,
                         )
+                        if starts_reexport and not indent:
+                            sorted_import_section = sorted_import_section.removesuffix(
+                                line.rstrip("\r\n") + parsed_content.line_separator
+                            )
                         output_stream.write(sorted_import_section)
                         if (
                             not line
@@ -577,7 +554,7 @@ def process(
                             output_stream.write(line_separator)
 
                 if indent:
-                    output_stream.write(line)
+                    output_stream.write(line_to_write)
                     if not next_import_section:
                         indent = ""
 
@@ -590,7 +567,7 @@ def process(
                 import_section = next_import_section
                 next_import_section = ""
             else:
-                output_stream.write(line)
+                output_stream.write(line_to_write)
                 not_imports = False
 
             if stripped_line and not in_quote and not import_section and not next_import_section:
