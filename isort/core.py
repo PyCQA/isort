@@ -8,6 +8,7 @@ import isort.literal
 from isort.settings import DEFAULT_CONFIG, Config
 
 from . import output, parse
+from ._parse_utils import infer_line_separator
 from .exceptions import ExistingSyntaxErrors, FileSkipComment
 from .format import format_natural, remove_whitespace
 from .settings import FILE_SKIP_COMMENTS
@@ -64,9 +65,45 @@ def _has_skip_comment(import_statement: str) -> bool:
 
 
 class _FloatToTopResult(NamedTuple):
+    """Input and diagnostics produced by the float-to-top preprocessing pass."""
+
     input_stream: TextIO
     verbose_output: list[str]
     made_changes: bool
+
+
+def _sort_float_to_top_section(
+    source: str,
+    add_imports: list[str],
+    boundary: str | None,
+    config: Config,
+    extension: str,
+) -> tuple[str, list[str], bool]:
+    """Sort one float-to-top section and preserve its spacing before the next boundary."""
+    before = source
+    if add_imports:
+        line_separator = infer_line_separator(boundary, config.line_ending)
+        source += line_separator + line_separator.join(add_imports)
+    parsed = parse.file_contents(source, config=config)
+
+    extra_space = ""
+    while before.endswith(parsed.line_separator):
+        extra_space += parsed.line_separator
+        before = before[: -len(parsed.line_separator)]
+    extra_space = extra_space.replace(parsed.line_separator, "", 1)
+    sorted_output = output.sorted_imports(
+        parsed,
+        Config(config=config, lines_before_imports=-1),
+        extension,
+        import_type="import",
+    )
+    changed = _has_changed(
+        before=before,
+        after=sorted_output,
+        line_separator=parsed.line_separator,
+        ignore_whitespace=config.ignore_whitespace,
+    )
+    return sorted_output + extra_space, parsed.verbose_output, changed
 
 
 def _float_to_top(
@@ -75,55 +112,40 @@ def _float_to_top(
     config: Config,
     extension: str,
 ) -> _FloatToTopResult:
+    """Move imports to the top of each section that permits sorting."""
     new_input = ""
     current = ""
     isort_off = False
+    in_quote = ""
     verbose_output: list[str] = []
     made_changes = False
     for line in chain(input_stream, (None,)):
-        stripped_line = line.strip() if line is not None else ""
-        if isort_off and line is not None:
-            if stripped_line == "# isort: on":
-                isort_off = False
-            new_input += line
-        elif (
-            line is None
-            or stripped_line in ("# isort: split", "# isort: off")
-            or line.rstrip().endswith("# isort: split")
-        ):
-            if stripped_line == "# isort: off":
-                isort_off = True
-            if current:
-                before = current
-                if add_imports:
-                    line_separator = parse._infer_line_separator(line, config.line_ending)
-                    current += line_separator + line_separator.join(add_imports)
-                    add_imports = []
-                parsed = parse.file_contents(current, config=config)
-                verbose_output += parsed.verbose_output
-                extra_space = ""
-                while before.endswith(parsed.line_separator):
-                    extra_space += parsed.line_separator
-                    before = before[: -len(parsed.line_separator)]
-                extra_space = extra_space.replace(parsed.line_separator, "", 1)
-                sorted_output = output.sorted_imports(
-                    parsed,
-                    Config(config=config, lines_before_imports=-1),
-                    extension,
-                    import_type="import",
-                )
-                made_changes = made_changes or _has_changed(
-                    before=before,
-                    after=sorted_output,
-                    line_separator=parsed.line_separator,
-                    ignore_whitespace=config.ignore_whitespace,
-                )
-                new_input += sorted_output
-                new_input += extra_space
-                current = ""
-            new_input += line or ""
-        else:
-            current += line or ""
+        if line is not None:
+            stripped_line = line.strip()
+            if isort_off:
+                if stripped_line == "# isort: on":
+                    isort_off = False
+                new_input += line
+                continue
+
+            in_quote = _scan_quotes(line, stripped_line, in_quote)
+            if in_quote or (
+                stripped_line != "# isort: off" and not stripped_line.endswith("# isort: split")
+            ):
+                current += line
+                continue
+            isort_off = stripped_line == "# isort: off"
+
+        if current:
+            sorted_section, section_verbose, section_changed = _sort_float_to_top_section(
+                current, add_imports, line, config, extension
+            )
+            new_input += sorted_section
+            verbose_output += section_verbose
+            made_changes |= section_changed
+            add_imports = []
+            current = ""
+        new_input += line or ""
 
     return _FloatToTopResult(
         input_stream=StringIO(new_input),
@@ -232,7 +254,7 @@ def process(
             not_imports = True
             end_of_file = True
             line = ""
-            line_separator = parse._infer_line_separator(line, line_separator)
+            line_separator = infer_line_separator(line, line_separator)
 
             if code_sorting and code_sorting_section:
                 if is_reexport:
@@ -266,7 +288,7 @@ def process(
                     output_stream.truncate()
         else:
             stripped_line = line.strip()
-            line_separator = parse._infer_line_separator(line, line_separator)
+            line_separator = infer_line_separator(line, line_separator)
 
             for file_skip_comment in FILE_SKIP_COMMENTS:
                 if file_skip_comment in line:
@@ -394,25 +416,32 @@ def process(
                     new_indent = line[: -len(line.lstrip())]
                     import_statement = line
                     stripped_line = line.strip().split("#")[0]
-                    while stripped_line.endswith("\\") or (
-                        "(" in stripped_line and ")" not in stripped_line
+                    seen_semicolon = False
+                    while not in_quote and (
+                        stripped_line.endswith("\\")
+                        or ("(" in stripped_line and ")" not in stripped_line)
                     ):
                         if stripped_line.endswith("\\"):
-                            while stripped_line and stripped_line.endswith("\\"):
+                            while not in_quote and stripped_line.endswith("\\"):
                                 line = input_stream.readline()
                                 stripped_line = line.strip().split("#")[0]
+                                seen_semicolon |= ";" in stripped_line
+                                if seen_semicolon:
+                                    in_quote = _scan_quotes(line, stripped_line, in_quote)
                                 import_statement += line
                         else:
-                            while ")" not in stripped_line:
+                            while not in_quote and ")" not in stripped_line:
                                 line = input_stream.readline()
 
                                 if not line:  # end of file without closing parenthesis
                                     raise ExistingSyntaxErrors("Parenthesis is not closed")
 
                                 stripped_line = line.strip().split("#")[0]
+                                if seen_semicolon:
+                                    in_quote = _scan_quotes(line, stripped_line, in_quote)
                                 import_statement += line
 
-                    # The second clause keeps a per-line ``isort: skip`` import exactly
+                    # The skip-comment check keeps a per-line ``isort: skip`` import exactly
                     # where it is: when earlier imports have already been collected into
                     # the current section, the skipped statement is treated as a section
                     # boundary so those imports can't be sorted above it.  Without it, a
@@ -420,9 +449,13 @@ def process(
                     # always floated to the top) makes isort splice the sorted block
                     # ahead of the skipped line and relocate it below the block. See #2092.
                     if (
-                        import_statement.lstrip().startswith("from")
-                        and "import" not in import_statement
-                    ) or (contains_imports and _has_skip_comment(import_statement)):
+                        in_quote
+                        or (
+                            import_statement.lstrip().startswith("from")
+                            and "import" not in import_statement
+                        )
+                        or (contains_imports and _has_skip_comment(import_statement))
+                    ):
                         line = import_statement
                         not_imports = True
                     else:

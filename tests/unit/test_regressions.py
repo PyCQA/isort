@@ -3045,6 +3045,47 @@ from os import \\
     assert isort.code(source) == source
 
 
+@pytest.mark.parametrize("float_to_top", [False, True])
+@pytest.mark.parametrize(
+    ("string_start", "string_end"),
+    [
+        ('"""', '"""'),
+        ("r'''( # string content\n# isort: split\n# isort: off", "'''  # closing comment"),
+        ('"#"; text = b"""', '"""'),
+        ('\\\n    """', '"""'),
+        ('(\n    """', '"""\n    )'),
+        ('("""', '"""\n    )'),
+        ('("""', '# text before the close""")'),
+        ('"""\n# isort: imports-THIRDPARTY', '"""'),
+    ],
+)
+def test_semicolon_continuation_preserves_multiline_string_issue_2837(
+    float_to_top: bool, string_start: str, string_end: str
+) -> None:
+    literal = (
+        "from package import \\\n"
+        f"    name; text = {string_start}\n"
+        "import z\n"
+        "import a\n"
+        f"{string_end}\n\n"
+    )
+    source = literal + "import d  # trailing import comment\nimport c\n"
+    expected = literal + "import c\nimport d  # trailing import comment\n"
+
+    assert isort.code(source, float_to_top=float_to_top) == expected
+    assert isort.code(expected, float_to_top=float_to_top) == expected
+
+
+def test_semicolon_continuation_preserves_duplicate_placement_marker_issue_2837() -> None:
+    marker = "# isort: imports-THIRDPARTY\n"
+    literal = f'from package import \\\n    name; text = """\nimport z\n{marker}import a\n"""\n'
+    source = marker + "\n" + literal + "\nimport d\nimport c\n"
+    expected = marker + "import c\nimport d\n\n" + literal
+
+    assert isort.code(source, float_to_top=True) == expected
+    assert isort.code(expected, float_to_top=True) == expected
+
+
 def test_straight_continuation_keeps_leading_comment_above_import_issue_1918() -> None:
     """Moving a leading comment must not leave the import below the code it feeds.
 

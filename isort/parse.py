@@ -11,6 +11,7 @@ from ._parse_utils import (
     _ImportType,
     collect_import_continuation,
     import_type,
+    infer_line_separator,
     normalize_from_import_string,
     normalize_line,
     skip_line,
@@ -35,18 +36,6 @@ if TYPE_CHECKING:
             "above": CommentsAboveDict,
         },
     )
-
-
-def _infer_line_separator(contents: str | None, configured: str) -> str:
-    if configured:
-        return configured
-    if contents is None:
-        return "\n"
-    if "\r\n" in contents:
-        return "\r\n"
-    if "\r" in contents:
-        return "\r"
-    return "\n"
 
 
 ParsedImports = TypedDict(
@@ -85,7 +74,7 @@ class ParsedContent(NamedTuple):
 # skipcq: PY-R1000
 def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedContent:
     """Parses a python file taking out and categorizing imports."""
-    line_separator: str = _infer_line_separator(contents, config.line_ending)
+    line_separator: str = infer_line_separator(contents, config.line_ending)
     # ``str.splitlines`` also treats characters such as form feed as line
     # boundaries, even though Python's universal-newline handling does not.
     # Normalize actual newline sequences explicitly so those characters stay
@@ -133,9 +122,11 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
         statement_index = index
         (skipping_line, in_quote) = skip_line(line, in_quote=in_quote)
 
-        if (
-            line in config.section_comments or line in config.section_comments_end
-        ) and not skipping_line:
+        if skipping_line:
+            out_lines.append(line)
+            continue
+
+        if line in config.section_comments or line in config.section_comments_end:
             if import_index == -1:  # pragma: no branch
                 import_index = index - 1
             continue
@@ -148,10 +139,6 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             section = line.split("isort: imports-")[-1].split()[0].upper()
             place_imports[section] = []
             import_placements[line] = section
-
-        if skipping_line:
-            out_lines.append(line)
-            continue
 
         lstripped_line = line.lstrip()
         if (
@@ -230,17 +217,26 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             if type_of_import is _ImportType.FROM and len(line_parts) == 2 and comments:
                 nested_comments[line_parts[-1]] = comments[0]
 
-            def _get_next_line() -> tuple[str, str | None]:
+            def _get_next_line() -> str | None:
+                """Read the next physical line and advance the parser's position."""
                 nonlocal index
                 if index >= line_count:
-                    raise StopIteration
-                result = parse_comments(in_lines[index])
+                    return None
+                result = in_lines[index]
                 index += 1
                 return result
 
-            line, import_string, extra_lines = collect_import_continuation(
-                line, import_string, _get_next_line, line_separator
+            line, import_string, extra_lines, skip_continuation, in_quote = (
+                collect_import_continuation(line, import_string, _get_next_line, line_separator)
             )
+            # A semicolon introduced by the continuation means the original lines must
+            # be preserved, whether or not they open a string that spans later lines.
+            if skip_continuation or (
+                ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]
+            ):
+                out_lines.append(raw_line)
+                out_lines.extend(in_lines[statement_index:index])
+                continue
             for extra_line in extra_lines:
                 raw_lines.append(extra_line.line)
                 # If during parsing of the continuation lines we encounter a comment, we record it.
@@ -253,12 +249,6 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         and " " not in stripped_line.replace(" as ", "")
                     ):
                         nested_comments[stripped_line] = extra_line.comment
-
-            # Preserve original formatting when semicolons appear in import_string but not statement
-            if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:
-                out_lines.append(raw_lines[0])
-                out_lines.extend(in_lines[statement_index:index])
-                continue
 
             if import_index == -1:
                 import_index = statement_index - 1
