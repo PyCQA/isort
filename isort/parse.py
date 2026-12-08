@@ -8,8 +8,10 @@ from warnings import warn
 
 from . import place
 from ._parse_utils import (
+    ModuleDunder,
     _ImportType,
     collect_import_continuation,
+    find_module_dunders,
     import_type,
     normalize_from_import_string,
     normalize_line,
@@ -68,6 +70,7 @@ class ParsedContent(NamedTuple):
     import_placements: dict[str, str]
     as_map: dict[str, dict[str, list[str]]]
     imports: dict[str, ParsedImports]
+    module_dunders: list[str]
     categorized_comments: "CommentsDict"
     change_count: int
     original_line_count: int
@@ -94,7 +97,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
     if not contents:
         in_lines = []
 
-    out_lines = []
+    out_lines: list[str] = []
     original_line_count = len(in_lines)
     finder = partial(place.module, config=config)
 
@@ -124,6 +127,13 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
     }
     trailing_comma_sets: dict[bool, set[str]] = {lazy: set() for lazy in (False, True)}
 
+    module_dunders: list[str] = []
+    dunder_insertions: list[tuple[int, tuple[str, ...]]] = []
+    dunders_by_line: dict[int, ModuleDunder] = {}
+    for dunder in find_module_dunders(in_lines, sort_reexports=config.sort_reexports):
+        for line_number in range(dunder.first_line, dunder.last_line + 1):
+            dunders_by_line[line_number] = dunder
+
     index = 0
     import_index = -1
     in_quote = ""
@@ -131,6 +141,12 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
         line = in_lines[index]
         index += 1
         statement_index = index
+        dunder_at_line = dunders_by_line.get(statement_index)
+        if dunder_at_line is not None:
+            if statement_index == dunder_at_line.first_line:
+                dunder_insertions.append((len(out_lines), dunder_at_line.lines))
+            module_dunders.append(line)
+            continue
         (skipping_line, in_quote) = skip_line(line, in_quote=in_quote)
 
         if (
@@ -517,7 +533,12 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                     straight_import |= imports[placed_module][import_bucket].get(module, False)
                     imports[placed_module][import_bucket][module] = straight_import
 
-    change_count = len(out_lines) - original_line_count
+    if import_index == -1:
+        for insertion_index, insertion_lines in reversed(dunder_insertions):
+            out_lines[insertion_index:insertion_index] = insertion_lines
+        module_dunders = []
+
+    change_count = len(out_lines) + len(module_dunders) - original_line_count
 
     return ParsedContent(
         in_lines=in_lines,
@@ -527,6 +548,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
         import_placements=import_placements,
         as_map=as_maps[False],
         imports=imports,
+        module_dunders=module_dunders,
         categorized_comments=comments_dicts[False],
         change_count=change_count,
         original_line_count=original_line_count,

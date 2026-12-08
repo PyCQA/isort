@@ -34,6 +34,7 @@ def test_file_contents() -> None:
         _,
         _,
         _,
+        _,
         change_count,
         original_line_count,
         _,
@@ -55,6 +56,43 @@ def test_file_contents_empty() -> None:
     parsed = parse.file_contents("", config=Config(default_section=""))
     assert parsed.in_lines == []
     assert parsed.original_line_count == 0
+
+
+def test_file_contents_keeps_unmoved_module_dunders_issue_1980() -> None:
+    """Unsupported targets and files without imports must not lose their dunders."""
+    for contents in (
+        'import os\n__all__: list[str]\n__version__ = "1"\n',
+        '__all__ = ["x"]\n',
+    ):
+        parsed = parse.file_contents(contents, config=Config(default_section=""))
+        assert parsed.module_dunders == []
+        assert "__all__" in "\n".join(parsed.lines_without_imports)
+
+
+def test_file_contents_keeps_nested_bindings_out_of_module_dunders_issue_1980() -> None:
+    contents = """import os
+
+__all__ = list("ab")
+
+def function():
+    list = None
+
+async def async_function():
+    list = None
+
+class Class:
+    list = None
+
+lambda list: list
+
+{list for list in ()}
+
+{list: list for list in ()}
+
+(list for list in ())
+"""
+    parsed = parse.file_contents(contents, config=Config(default_section=""))
+    assert parsed.module_dunders == ['__all__ = list("ab")']
 
 
 @pytest.mark.parametrize("line_separator", ["\n", "\r\n", "\r"])

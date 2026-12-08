@@ -7,7 +7,7 @@ from typing import NamedTuple, TextIO
 import isort.literal
 from isort.settings import DEFAULT_CONFIG, Config
 
-from . import output, parse
+from . import _parse_utils, output, parse
 from .exceptions import ExistingSyntaxErrors, FileSkipComment
 from .format import format_natural, remove_whitespace
 from .settings import FILE_SKIP_COMMENTS
@@ -306,7 +306,13 @@ def process(
                 in_top_comment = False
 
             was_in_quote = bool(in_quote)
-            in_quote = _scan_quotes(line, stripped_line, in_quote)
+            module_dunder = (
+                not line[:1].isspace()
+                and _parse_utils.is_module_dunder(stripped_line)
+                and not _has_skip_comment(stripped_line)
+            )
+            if in_quote or not module_dunder:
+                in_quote = _scan_quotes(line, stripped_line, in_quote)
 
             not_imports = bool(in_quote) or was_in_quote or in_top_comment or isort_off
             if not (in_quote or was_in_quote or in_top_comment):
@@ -390,6 +396,10 @@ def process(
                     and stripped_line not in config.treat_comments_as_code
                 ):
                     import_section += line
+                elif module_dunder and not indent:
+                    import_section += _parse_utils.collect_dunder_statement(
+                        line, input_stream.readline
+                    )
                 elif stripped_line.startswith(IMPORT_START_IDENTIFIERS):
                     new_indent = line[: -len(line.lstrip())]
                     import_statement = line

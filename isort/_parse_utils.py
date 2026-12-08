@@ -1,11 +1,19 @@
 """Shared low-level parsing utilities."""
 
+import ast
+import codeop
 import re
+import warnings
 from collections.abc import Callable
 from enum import StrEnum
 from typing import NamedTuple
 
 from .settings import Config
+
+_MODULE_DUNDER_ASSIGNMENT = re.compile(r"^__\w+__\s*(?::[^=\n]+)?=(?!=)")
+_MODULE_DUNDER_NAME = re.compile(r"^__\w+__$")
+_SKIP_COMMENTS = ("isort:skip", "isort: skip")
+_NAMESPACE_READERS = frozenset(("dir", "globals", "locals", "vars"))
 
 
 class NormalizeLineResult(NamedTuple):
@@ -165,6 +173,192 @@ def normalize_from_import_string(import_string: str) -> str:
     return (" cimport " if cimports else " import ").join(
         [from_import[0] + " " + "".join(from_import[1:]), *parts[1:]]
     )
+
+
+class ModuleDunder(NamedTuple):
+    """A module-level dunder assignment found in the source."""
+
+    first_line: int
+    last_line: int
+    lines: tuple[str, ...]
+
+
+def is_module_dunder(line: str) -> bool:
+    """Return whether a line starts a module-level dunder assignment."""
+    return bool(_MODULE_DUNDER_ASSIGNMENT.match(line))
+
+
+def collect_dunder_statement(line: str, read_line: Callable[[], str]) -> str:
+    """Read continuation lines until a dunder assignment is complete."""
+    statement = line
+    while True:
+        if statement.rstrip().endswith("\\"):
+            complete = False
+        else:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    complete = codeop.compile_command(statement, symbol="exec") is not None
+                except (SyntaxError, ValueError, OverflowError):
+                    return statement
+        if complete:
+            return statement
+        following = read_line()
+        if not following:
+            return statement
+        statement += following
+
+
+def _imported_names(tree: ast.AST) -> set[str] | None:
+    """Return names bound by imports, or ``None`` when a star import hides them."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name == "*":
+                    return None
+                names.add(alias.asname or alias.name)
+    return names
+
+
+def _dunder_targets(node: ast.stmt) -> list[str]:
+    """Return dunder names assigned by ``node``, even through unsupported target shapes."""
+    if isinstance(node, ast.Assign):
+        targets = node.targets
+    elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+        targets = [node.target]
+    else:
+        return []
+    return [
+        child.id
+        for target in targets
+        for child in ast.walk(target)
+        if isinstance(child, ast.Name) and _MODULE_DUNDER_NAME.match(child.id)
+    ]
+
+
+def _parse_module(lines: list[str]) -> ast.Module | None:
+    """Parse the section, ignoring trailing lines isort appended for the next block."""
+    first_dunder = next(
+        (index for index, line in enumerate(lines) if _MODULE_DUNDER_ASSIGNMENT.match(line)),
+        -1,
+    )
+    if first_dunder == -1:
+        return None
+    for end in range(len(lines), first_dunder, -1):
+        try:
+            return ast.parse("\n".join(lines[:end]))
+        except (SyntaxError, ValueError, RecursionError):
+            continue
+    return None
+
+
+def _has_trailing_statement(line: str, end_col: int | None) -> bool:
+    """Return whether code follows the parsed statement.
+
+    ``ast`` column offsets are UTF-8 byte offsets, not character indices.
+    """
+    if end_col is None:  # pragma: no cover
+        return True
+    char_col = len(line.encode("utf-8")[:end_col].decode("utf-8", errors="ignore"))
+    tail = line[char_col:].lstrip()
+    return bool(tail and not tail.startswith("#"))
+
+
+def _reads_module_namespace(expressions: list[ast.expr]) -> bool:
+    """Return whether any expression calls globals(), locals(), dir(), or vars()."""
+    return any(
+        isinstance(child, ast.Call)
+        and isinstance(child.func, ast.Name)
+        and child.func.id in _NAMESPACE_READERS
+        for expression in expressions
+        for child in ast.walk(expression)
+    )
+
+
+def _module_bindings(tree: ast.Module) -> set[str]:
+    """Collect names bound in module scope by non-import statements."""
+    names: set[str] = set()
+    pending: list[ast.AST] = list(tree.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+            continue
+        if isinstance(node, ast.Lambda):
+            continue
+        if isinstance(node, ast.comprehension):
+            pending.append(node.iter)
+            pending.extend(node.ifs)
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+        pending.extend(ast.iter_child_nodes(node))
+    return names
+
+
+# Ignore DeepSource cyclomatic complexity check for this function.
+# skipcq: PY-R1000
+def find_module_dunders(lines: list[str], *, sort_reexports: bool = False) -> list[ModuleDunder]:
+    """Return module dunders that are safe to move above imports.
+
+    A dunder is unsafe when it reads an import, a module-level binding, or the
+    module namespace. ``sort_reexports`` leaves ``__all__`` to the reexport sorter.
+    """
+    tree = _parse_module(lines)
+    if tree is None:
+        return []
+
+    imported_names = _imported_names(tree)
+    if imported_names is None:
+        return []
+
+    bindings = _module_bindings(tree)
+    unsafe_names = imported_names | bindings
+
+    dunders: list[ModuleDunder] = []
+    for node in tree.body:
+        targets = _dunder_targets(node)
+        if not targets or (sort_reexports and "__all__" in targets):
+            continue
+
+        if isinstance(node, ast.Assign):
+            if len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+                return []
+            value, annotation = node.value, None
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and node.value is not None
+            and isinstance(node.target, ast.Name)
+        ):
+            value, annotation = node.value, node.annotation
+        else:
+            return []
+
+        expressions = [value, annotation] if annotation is not None else [value]
+        if _reads_module_namespace(expressions) or any(
+            isinstance(child, ast.Name) and child.id in unsafe_names
+            for expression in expressions
+            for child in ast.walk(expression)
+        ):
+            return []
+
+        first_line = node.lineno
+        last_line = node.end_lineno or first_line
+        if node.col_offset or _has_trailing_statement(lines[last_line - 1], node.end_col_offset):
+            return []
+        statement_lines = lines[first_line - 1 : last_line]
+        if any(comment in line for line in statement_lines for comment in _SKIP_COMMENTS):
+            return []
+        if first_line > 1 and lines[first_line - 2].lstrip().startswith("#"):
+            return []
+        dunders.append(ModuleDunder(first_line, last_line, tuple(statement_lines)))
+    return dunders
 
 
 class _ImportType(StrEnum):
