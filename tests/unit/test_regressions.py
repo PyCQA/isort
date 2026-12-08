@@ -2013,7 +2013,8 @@ v = """
     )
     assert (
         isort.code(
-            '''v=""""""''',
+            '''v=""""""
+''',
             add_imports=["from __future__ import annotations"],
         )
         == '''from __future__ import annotations

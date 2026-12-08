@@ -257,7 +257,8 @@ pd.Series([1,2,3])
 # %%
 # This is a comment on the second import
 import pandas as pd
-pd.Series([4,5,6])""",
+pd.Series([4,5,6])
+""",
             treat_comments_as_code=["# comment1", "# %%"],
         )
         == """# %%
@@ -290,7 +291,8 @@ pd.Series([1,2,3])
 # %%
 # This is a comment on the second import
 import pandas as pd
-pd.Series([4,5,6])""",
+pd.Series([4,5,6])
+""",
             treat_comments_as_code=["# comment1", "# %%"],
             float_to_top=True,
         )
@@ -321,7 +323,8 @@ pd.Series([1,2,3])
 # %%
 # This is a comment on the second import
 import pandas as pd
-pd.Series([4,5,6])""",
+pd.Series([4,5,6])
+""",
             treat_all_comments_as_code=True,
         )
         == """# %%
