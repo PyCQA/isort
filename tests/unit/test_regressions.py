@@ -3098,6 +3098,146 @@ import b
     assert isort.code(output) == output
 
 
+def test_semicolon_continuation_is_an_import_section_boundary_issue_2835() -> None:
+    """Imports on each side of a raw-preserved continuation sort separately."""
+    source = """\
+import b
+import a
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import d
+import c
+"""
+    expected = """\
+import a
+import b
+
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import c
+import d
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_semicolon_continuation_keeps_imports_after_it_below_path_setup_issue_2835() -> None:
+    """Imports after a raw-preserved continuation must not move above it."""
+    source = """\
+import sys
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    expected = """\
+import sys
+
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_semicolon_continuation_keeps_leading_comment_above_it_issue_2835() -> None:
+    """A comment above the raw statement must move with it, not stay with imports."""
+    source = """\
+import sys
+# path setup
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    expected = """\
+import sys
+
+# path setup
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_semicolon_continuation_after_code_comment_issue_2835() -> None:
+    """A comment before the continuation stays in place."""
+    source = """\
+x = 1
+y = 2
+
+# path setup
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    assert isort.code(source) == source
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
+def test_semicolon_continuation_preserves_multiline_string_issue_2837(
+    float_to_top: bool,
+) -> None:
+    """Lines inside a string after a semicolon continuation are not imports."""
+    source = '''\
+from package import \\
+    name; text = """
+import z
+import a
+"""
+
+import d
+import c
+'''
+    expected = '''\
+from package import \\
+    name; text = """
+import z
+import a
+"""
+
+import c
+import d
+'''
+    output = isort.code(source, float_to_top=float_to_top)
+    assert output == expected
+    assert isort.code(output, float_to_top=float_to_top) == output
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
+def test_parenthesized_semicolon_continuation_preserves_multiline_string_issue_2837(
+    float_to_top: bool,
+) -> None:
+    """A string after a parenthesized continuation stays intact too."""
+    source = '''\
+from package import (
+    name); text = """
+import z
+import a
+"""
+
+import d
+import c
+'''
+    expected = '''\
+from package import (
+    name); text = """
+import z
+import a
+"""
+
+import c
+import d
+'''
+    output = isort.code(source, float_to_top=float_to_top)
+    assert output == expected
+    assert isort.code(output, float_to_top=float_to_top) == output
+
+
 def test_wrap_modes_9_and_10_keep_a_trailing_noqa_comment_on_a_single_import() -> None:
     """``multi_line_output`` 9 and 10 must not drop the comment of a single import.
 
