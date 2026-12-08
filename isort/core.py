@@ -488,28 +488,50 @@ def process(
                 lines_before = []
 
             raw_import_section: str = import_section
+            additions_only_section: bool = False
             if (
                 add_imports
                 and (stripped_line or end_of_file)
-                and not config.append_only
                 and not in_top_comment
                 and not was_in_quote
                 and not import_section
                 and not _is_comment_or_string_start(line)
                 and not (line.rstrip().endswith(DOCSTRING_INDICATORS) and "=" not in line)
             ):
-                import_section = line_separator.join(add_imports) + line_separator
-                if end_of_file and index != 0:
-                    output_stream.write(line_separator)
-                contains_imports = True
-                add_imports = []
+                if config.append_only:
+                    # ``__future__`` imports must appear before any other code,
+                    # so in append-only mode they cannot wait for the first
+                    # import section: it may only start after code, which would
+                    # place them in an illegal position (see #1970). Other
+                    # added imports keep waiting for that section.
+                    additions = [
+                        addition
+                        for addition in add_imports
+                        if addition.startswith("from __future__ import")
+                    ]
+                else:
+                    additions = add_imports
+                if additions:
+                    import_section = line_separator.join(additions) + line_separator
+                    if end_of_file and index != 0:
+                        output_stream.write(line_separator)
+                    contains_imports = True
+                    additions_only_section = config.append_only
+                    add_imports = [
+                        addition for addition in add_imports if addition not in additions
+                    ]
 
             if next_import_section and not import_section:  # pragma: no cover
                 raw_import_section = import_section = next_import_section
                 next_import_section = ""
 
             if import_section:
-                if add_imports and (contains_imports or not config.append_only) and not indent:
+                if (
+                    add_imports
+                    and (contains_imports or not config.append_only)
+                    and not indent
+                    and not additions_only_section
+                ):
                     import_section = (
                         line_separator.join(add_imports) + line_separator + import_section
                     )
