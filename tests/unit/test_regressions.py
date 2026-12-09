@@ -3440,3 +3440,42 @@ def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased()
         isort.code("import a as a\nimport a as b\n", remove_redundant_aliases=True)
         == "import a\nimport a as b\n"
     )
+
+
+@pytest.mark.parametrize("sort_order", ["native", "natural"])
+def test_length_sort_orders_lengths_of_ten_or_more_numerically_issue_2698(
+    sort_order: str,
+) -> None:
+    """With sort_order="native", a 10+ character import was sorted before a shorter one."""
+    test_input = (
+        "import aaaaaaaaaa\n"
+        "import b\n"
+        "import cc\n"
+        "from aaaaaaaaaa import x\n"
+        "from b import y\n"
+        "from z import aaaaaaaaaa, b, cc\n"
+    )
+    assert isort.code(test_input, length_sort=True, sort_order=sort_order) == (
+        "import b\n"
+        "import cc\n"
+        "import aaaaaaaaaa\n"
+        "from b import y\n"
+        "from z import b, cc, aaaaaaaaaa\n"
+        "from aaaaaaaaaa import x\n"
+    )
+
+
+@pytest.mark.parametrize("sort_order", ["native", "natural"])
+def test_length_sort_with_force_sort_within_sections_orders_lengths_numerically_issue_2698(
+    sort_order: str,
+) -> None:
+    test_input = (
+        "import aaaaaaaaaa\n"  
+        "import b\n"  
+    )
+    assert isort.code(
+        test_input, length_sort=True, force_sort_within_sections=True, sort_order=sort_order
+    ) == (
+        "import b\n"  
+        "import aaaaaaaaaa\n"  
+    )
