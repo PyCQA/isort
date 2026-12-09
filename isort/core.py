@@ -1,3 +1,4 @@
+import ast
 import textwrap
 from functools import lru_cache
 from io import StringIO
@@ -61,6 +62,31 @@ def _is_comment_or_string_start(line: str) -> bool:
 def _has_skip_comment(import_statement: str) -> bool:
     """Return whether an import statement carries a per-line ``isort: skip`` directive."""
     return any(comment in import_statement for comment in SKIP_IMPORT_COMMENTS)
+
+
+def _reexport_assignment_value(line: str) -> str | None:
+    if not line.startswith("__all__"):
+        return None
+
+    target, _, value = line.partition("=")
+    if not value or value.startswith("="):
+        return None
+
+    # The real value can continue on later lines, so parse only the target.
+    try:
+        statements = ast.parse(f"{target}=None").body
+    except SyntaxError:
+        return None
+
+    match statements:
+        case [
+            ast.Assign(targets=[ast.Name(id="__all__")])
+            | ast.AnnAssign(target=ast.Name(id="__all__"), value=ast.Constant(value=None))
+            | ast.AugAssign(target=ast.Name(id="__all__"))
+        ]:
+            return value.lstrip()
+        case _:
+            return None
 
 
 class _FloatToTopResult(NamedTuple):
@@ -321,11 +347,10 @@ def process(
                     not_imports = True
                 elif (
                     config.sort_reexports
-                    and stripped_line.startswith("__all__")
+                    and (reexport_value := _reexport_assignment_value(stripped_line)) is not None
                     and not _has_skip_comment(stripped_line)
                 ):
-                    _, rhs = stripped_line.split("=", 1)
-                    code_sorting = LITERAL_TYPE_MAPPING.get(rhs.lstrip()[0], "tuple")
+                    code_sorting = LITERAL_TYPE_MAPPING.get(reexport_value[0], "tuple")
                     code_sorting_indent = line[: -len(line.lstrip())]
                     not_imports = True
                     code_sorting_section += line
