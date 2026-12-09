@@ -966,6 +966,29 @@ def bar():
     assert isort.code(to_sort, float_to_top=True) == to_sort
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        pytest.param("\n\n\n\n", id="only_blank_lines"),
+        pytest.param("\r\n\r\n\r\n", id="only_blank_lines_crlf"),
+        pytest.param(
+            "import a\nimport b\n\n# isort: split\n\n\n\n# isort: split\nimport c\nimport d\n",
+            id="blank_lines_between_splits",
+        ),
+        pytest.param(
+            "import b\n\n# isort: off\nimport z\nimport y\n# isort: on\n\n\n\n"
+            "# isort: split\nimport d\n",
+            id="blank_lines_after_isort_on",
+        ),
+    ],
+)
+def test_float_to_top_keeps_a_run_of_blank_lines_between_directives_issue_2858(code: str) -> None:
+    # Already sorted, so floating imports must not change anything,
+    # and in particular must not drop one blank line on every run.
+    assert isort.code(code, float_to_top=True) == code
+    assert isort.code(code, float_to_top=True) == isort.code(code)
+
+
 def test_isort_float_to_top_respects_isort_off_with_crlf_issue_2528() -> None:
     to_sort = """
 import b
