@@ -350,6 +350,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     target_group.add_argument(
         "--sg",
         "--skip-glob",
+        "--exclude",
         help="Files that isort should skip over.",
         dest="skip_glob",
         action="append",
