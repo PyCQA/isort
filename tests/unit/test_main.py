@@ -97,6 +97,29 @@ def test_filter_files_keeps_directory_arguments(tmp_path: Path, extension: str) 
     assert source_file.read_text() == "import os\nimport sys\n"
 
 
+@pytest.mark.parametrize("flag", ["--exclude", "--skip-glob", "--sg"])
+def test_exclude_is_alias_of_skip_glob_issue_1533(tmp_path: Path, flag: str) -> None:
+    source = "import sys\nimport os\n"
+    kept = tmp_path / "kept.py"
+    kept.write_text(source)
+    generated = tmp_path / "generated"
+    generated.mkdir()
+    skipped = generated / "skipped.py"
+    skipped.write_text(source)
+
+    main.main([str(tmp_path), flag, "*/generated/*", "--settings-path", str(tmp_path)])
+
+    assert kept.read_text() == "import os\nimport sys\n"
+    assert skipped.read_text() == source
+
+
+def test_exclude_can_be_repeated_issue_1533() -> None:
+    parser = main._build_arg_parser()
+    arguments = main.parse_args(["--exclude", "a/*", "--exclude", "b/*"])
+    assert arguments["skip_glob"] == ["a/*", "b/*"]
+    assert parser.parse_args(["--exclude", "a/*"]).skip_glob == ["a/*"]
+
+
 def test_sort_imports(tmp_path: Path) -> None:
     tmp_file = tmp_path / "file.py"
     tmp_file.write_text("import os, sys\n")

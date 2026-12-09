@@ -148,6 +148,7 @@ Files that isort should skip over. To even skip matching files that have been sp
 
 - --sg
 - --skip-glob
+- --exclude
 
 **Examples:**
 
