@@ -105,13 +105,16 @@ def _float_to_top(
                 while before.endswith(parsed.line_separator):
                     extra_space += parsed.line_separator
                     before = before[: -len(parsed.line_separator)]
-                extra_space = extra_space.replace(parsed.line_separator, "", 1)
                 sorted_output = output.sorted_imports(
                     parsed,
                     Config(config=config, lines_before_imports=-1),
                     extension,
                     import_type="import",
                 )
+                if sorted_output:
+                    # The output ends with the newline of its last line; a chunk of only
+                    # blank lines has no last line and must keep all of them.
+                    extra_space = extra_space.replace(parsed.line_separator, "", 1)
                 made_changes = made_changes or _has_changed(
                     before=before,
                     after=sorted_output,
