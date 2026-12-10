@@ -110,6 +110,18 @@ def _normalize_force_to_top(value: Any) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _glob_src_path(path_root: Path, src_path: str | Path) -> Iterable[Path]:
+    pattern = Path(src_path)
+    if pattern.is_absolute():
+        path_root = Path(pattern.anchor)
+        relative_pattern = str(pattern.relative_to(path_root))
+        if str(src_path).endswith(("/", os.sep)):
+            relative_pattern += os.sep
+    else:
+        relative_pattern = str(src_path)
+    return path_root.glob(relative_pattern)
+
+
 _STR_BOOLEAN_MAPPING = {
     "y": True,
     "yes": True,
@@ -461,7 +473,9 @@ class Config(_Config):
             src_paths: list[Path] = []
             for src_path in combined_config.get("src_paths", ()):
                 full_paths = (
-                    path_root.glob(src_path) if "*" in str(src_path) else [path_root / src_path]
+                    _glob_src_path(path_root, src_path)
+                    if "*" in str(src_path)
+                    else [path_root / src_path]
                 )
                 for path in full_paths:
                     if path not in src_paths:
