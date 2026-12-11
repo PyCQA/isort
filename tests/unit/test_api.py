@@ -1,13 +1,14 @@
 """Tests the isort API module"""
 
 import os
-from io import StringIO
+import sys
+from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from isort import ImportKey, api
+from isort import ImportKey, api, main
 from isort.settings import Config
 
 imperfect_content = "import b\nimport a\n"
@@ -110,6 +111,82 @@ def test_check_file_with_non_ascii_characters(tmp_path: Path) -> None:
 
     unsorted.write_text("import a\nimport b\n\nprint('✓')\n", "utf8")
     assert api.check_file(unsorted)
+
+
+def _redirect_stdout(monkeypatch: pytest.MonkeyPatch) -> BytesIO:
+    """Replaces stdout with what Windows uses when it is redirected to a file or pipe."""
+    buffer = BytesIO()
+    stdout = TextIOWrapper(buffer, encoding="cp1252", newline="\r\n")
+    monkeypatch.setattr(sys, "stdout", stdout)
+    return buffer
+
+
+@pytest.mark.parametrize("check", [False, True])
+@pytest.mark.parametrize(
+    ("header", "encoding"), [("", "utf-8"), ("\ufeff", "utf-8"), ("# coding: koi8-r\n", "koi8-r")]
+)
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n"])
+def test_redirected_diff_keeps_file_encoding_and_line_endings(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    check: bool,
+    header: str,
+    encoding: str,
+    line_ending: str,
+) -> None:
+    unsorted = tmp_path / "test_non_ascii.py"
+    content = f"{header}{imperfect_content}\nprint('жук')\n".replace("\n", line_ending)
+    unsorted.write_bytes(content.encode(encoding))
+
+    stdout = _redirect_stdout(monkeypatch)
+    if check:
+        with pytest.raises(SystemExit, match="1"):
+            main.main([str(unsorted), "--check", "--diff"])
+    else:
+        main.main([str(unsorted), "--diff"])
+
+    output = stdout.getvalue()
+    expected = f"{fixed_diff} \n print('жук')\n".replace("\n", line_ending)
+    assert output.startswith(b"--- ")
+    assert output.endswith(expected.encode(encoding))
+    assert "\ufeff".encode() not in output
+
+
+def test_redirected_diff_with_path_the_file_encoding_cannot_represent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unsorted = tmp_path / "жук.py"
+    unsorted.write_bytes(b"# coding: latin-1\nimport b\nimport a\n")
+    stdout = _redirect_stdout(monkeypatch)
+    assert not api.check_file(unsorted, show_diff=True)
+    assert b"\\u0436\\u0443\\u043a.py:before" in stdout.getvalue()
+
+
+def test_diff_to_terminal_uses_terminal_encoding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unsorted = tmp_path / "test_latin_1.py"
+    unsorted.write_bytes("# coding: latin-1\nimport b\nimport a\ns = 'ã'\n".encode("latin-1"))
+    buffer = BytesIO()
+    terminal = TextIOWrapper(buffer, encoding="utf-8")
+    monkeypatch.setattr(terminal, "isatty", lambda: True)
+    monkeypatch.setattr(sys, "stdout", terminal)
+    assert not api.check_file(unsorted, show_diff=True)
+    terminal.flush()
+    assert "s = 'ã'" in buffer.getvalue().decode()
+
+
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n"])
+def test_sort_file_to_redirected_stdout_keeps_file_encoding_and_line_endings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line_ending: str
+) -> None:
+    unsorted = tmp_path / "test_non_ascii.py"
+    body = "\nprint('жук')\n"
+    unsorted.write_bytes(f"{imperfect_content}{body}".replace("\n", line_ending).encode())
+    stdout = _redirect_stdout(monkeypatch)
+    assert api.sort_file(unsorted, write_to_stdout=True)
+    expected = f"{fixed_content}{body}".replace("\n", line_ending)
+    assert stdout.getvalue() == expected.encode()
 
 
 def test_sorted_imports_multiple_configs() -> None:

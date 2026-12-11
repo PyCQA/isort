@@ -25,7 +25,7 @@ from io import StringIO
 from itertools import chain
 from pathlib import Path
 from threading import Event
-from typing import Any, TextIO, cast
+from typing import Any, TextIO
 from warnings import warn
 
 from isort import core
@@ -335,15 +335,36 @@ def check_file(
             file_config = Config(**config_info[1])
 
     with io.File.read(filename) as source_file:
-        return check_stream(
+        diff = StringIO()
+        is_sorted = check_stream(
             source_file.stream,
-            show_diff=show_diff,
+            show_diff=diff if show_diff is True else show_diff,
             extension=extension,
             config=file_config,
             file_path=file_path or source_file.path,
             disregard_skip=disregard_skip,
             **config_kwargs,
         )
+        if show_diff is True:
+            _write_to_stdout(diff.getvalue(), source_file.encoding)
+        return is_sorted
+
+
+def _write_to_stdout(text: str, encoding: str) -> None:
+    """Writes text from a file to stdout.
+
+    Unless stdout is a terminal this keeps the line endings and the encoding of the file, as the
+    locale encoding of stdout may not be able to represent the text.
+    """
+    stdout = sys.stdout
+    if stdout.isatty() or not hasattr(stdout, "buffer"):
+        stdout.write(text)
+        return
+
+    stdout.flush()
+    # Encoding with "utf-8-sig" would add a BOM to every diff, which breaks applying it.
+    # A diff also contains the file path, which the encoding of the file may not support.
+    stdout.buffer.write(text.encode(encoding.removesuffix("-sig"), errors="backslashreplace"))
 
 
 @contextlib.contextmanager
@@ -434,7 +455,7 @@ def sort_file(
         config = _config(path=actual_file_path, config=file_config, **config_kwargs)
 
         if write_to_stdout:
-            output = sys.stdout
+            output = StringIO()
 
         # Prepare the output stream. Using the `is_changed_event` we propagate whether the file
         # should flush the output to the source file.
@@ -471,19 +492,27 @@ def sort_file(
                 )
                 return False
 
-            if not changed or write_to_stdout:
+            if write_to_stdout:
+                output_stream.seek(0)
+                _write_to_stdout(output_stream.read(), source_file.encoding)
+                return changed
+
+            if not changed:
                 return changed
 
             if show_diff or ask_to_apply:
                 output_stream.seek(0)
                 source_file.stream.seek(0)
+                diff = StringIO()
                 show_unified_diff(
                     file_input=source_file.stream.read(),
                     file_output=output_stream.read(),
                     file_path=actual_file_path,
-                    output=(None if show_diff is True else cast(TextIO, show_diff)),
+                    output=diff if isinstance(show_diff, bool) else show_diff,
                     color_output=config.color_output,
                 )
+                if isinstance(show_diff, bool):
+                    _write_to_stdout(diff.getvalue(), source_file.encoding)
                 if show_diff or (
                     ask_to_apply and not ask_whether_to_apply_changes_to_file(str(source_file.path))
                 ):
