@@ -2628,6 +2628,22 @@ def test_sort_reexports_preserves_comment_after_non_ascii_name() -> None:
     assert isort.code(source, sort_reexports=True) == '__all__ = ["a", "漢字"]  # keep\n'
 
 
+def test_sorted_literal_wraps_when_only_the_trailing_comment_pushes_it_over_line_length() -> None:
+    """A literal that only fits without its trailing comment wraps instead of exceeding line_length."""
+    long_a, long_c = "a" * 33, "c" * 33
+    source = f'__all__ = ["{long_c}", "{long_a}"]  # keep\n'
+    expected = f'__all__ = [\n    "{long_a}",\n    "{long_c}",\n]  # keep\n'
+    assert isort.code(source, profile="black", sort_reexports=True) == expected
+    # the same for a `# isort: list` literal, and a literal that fits with its comment stays on one line
+    list_source = f'# isort: list\nitems = ["{long_c}", "{long_a}"]  # keep\n'
+    list_expected = f'# isort: list\nitems = [\n    "{long_a}",\n    "{long_c}",\n]  # keep\n'
+    assert isort.code(list_source, profile="black") == list_expected
+    assert (
+        isort.code('__all__ = ["b", "a"]  # keep\n', profile="black", sort_reexports=True)
+        == '__all__ = ["a", "b"]  # keep\n'
+    )
+
+
 def test_literal_sort_preserves_layout_with_unicode_line_separator() -> None:
     source = '# isort: list\r\nitems = [\r\n    "z",\r\n    "a\u2028b",\r\n]  # keep\r\n'
     expected = '# isort: list\r\nitems = [\r\n    "a\u2028b",\r\n    "z",\r\n]  # keep\r\n'
