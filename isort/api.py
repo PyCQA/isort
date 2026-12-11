@@ -611,7 +611,7 @@ def find_imports_in_paths(
     - **paths**: A collection of paths to recursively look for imports within.
     - **extension**: The file extension that contains imports. Defaults to filename extension or py.
     - **config**: The config object to use when sorting imports.
-    - **file_path**: The disk location where the code string was pulled from.
+    - **file_path**: An optional override for the source path reported for each import.
     - **unique**: If True, only the first instance of an import is returned.
     - **top_only**: If True, only return imports that occur before the first function or class.
     - ****config_kwargs**: Any config modifications.
@@ -621,7 +621,12 @@ def find_imports_in_paths(
     yield from chain(
         *(
             find_imports_in_file(
-                file_name, unique=unique, config=config, top_only=top_only, _seen=seen
+                file_name,
+                unique=unique,
+                config=config,
+                file_path=file_path,
+                top_only=top_only,
+                _seen=seen,
             )
             for file_name in files.find(map(str, paths), config, [], [])
         )
