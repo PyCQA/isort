@@ -862,6 +862,34 @@ def find_all_configs(path: str, config_overrides: dict[str, Any] | None = None) 
     return trie_root
 
 
+def _read_editorconfig(lines: Iterable[str], sections: tuple[str, ...]) -> dict[str, object]:
+    parser = configparser.ConfigParser(strict=False)
+    patterns: list[str] = []
+    config_lines: list[str] = []
+    for line in lines:
+        header = parser.SECTCRE.match(line.strip())
+        if header:
+            pattern = header["header"]
+            if pattern != parser.default_section:
+                # Give each occurrence its own section so ConfigParser cannot merge repeats.
+                line = f"[{len(patterns)}]\n"
+                patterns.append(pattern)
+        if header or config_lines:
+            config_lines.append(line)
+
+    parser.read_file(config_lines)
+    settings: dict[str, object] = {}
+    for index, pattern in enumerate(patterns):
+        if pattern.startswith("*.{") and pattern.endswith("}"):
+            extensions = (ext.strip() for ext in pattern[3:-1].split(","))
+            matches = any(f"*.{{{ext}}}" in sections for ext in extensions)
+        else:
+            matches = pattern in sections
+        if matches:
+            settings.update(parser.items(str(index)))
+    return settings
+
+
 def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, object]:
     settings: dict[str, object] = {}
 
@@ -873,86 +901,75 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
             for key in section.split("."):
                 config_section = config_section.get(key, {})
             settings.update(config_section)
-    else:
+    elif file_path.endswith(".editorconfig"):
         with open(file_path, encoding="utf-8") as config_file:
-            if file_path.endswith(".editorconfig"):
-                line = "\n"
-                last_position = config_file.tell()
-                while line:
-                    line = config_file.readline()
-                    if "[" in line:
-                        config_file.seek(last_position)
-                        break
-                    last_position = config_file.tell()
-
-            config_parser = configparser.ConfigParser(strict=False)
+            settings = _read_editorconfig(config_file, sections)
+    else:
+        config_parser = configparser.ConfigParser(strict=False)
+        with open(file_path, encoding="utf-8") as config_file:
             config_parser.read_file(config_file)
         for section in sections:
-            if section.startswith("*.{") and section.endswith("}"):
-                extension = section[len("*.{") : -1]
-                for config_key in config_parser:
-                    if (
-                        config_key.startswith("*.{")
-                        and config_key.endswith("}")
-                        and extension
-                        in (text.strip() for text in config_key[len("*.{") : -1].split(","))
-                    ):
-                        settings.update(config_parser.items(config_key))
-
-            elif config_parser.has_section(section):
+            if config_parser.has_section(section):
                 settings.update(config_parser.items(section))
 
     if settings:
         settings["source"] = file_path
 
         if file_path.endswith(".editorconfig"):
-            indent_style = str(settings.pop("indent_style", "")).strip()
-            indent_size = str(settings.pop("indent_size", "")).strip()
-            if indent_size == "tab":
-                indent_size = str(settings.pop("tab_width", "")).strip()
-
-            if indent_style == "space":
-                settings["indent"] = " " * ((indent_size and int(indent_size)) or 4)
-
-            elif indent_style == "tab":
-                settings["indent"] = "\t" * ((indent_size and int(indent_size)) or 1)
-
-            max_line_length = str(settings.pop("max_line_length", "")).strip()
-            if max_line_length and (max_line_length == "off" or max_line_length.isdigit()):
-                settings["line_length"] = (
-                    float("inf") if max_line_length == "off" else int(max_line_length)
-                )
-            settings = {
-                key: value
-                for key, value in settings.items()
-                if key in _DEFAULT_SETTINGS or key.startswith(KNOWN_PREFIX)
-            }
-
-        for key, value in settings.items():
-            existing_value_type = _get_str_to_type_converter(key)
-            if existing_value_type is tuple:
-                settings[key] = tuple(_as_list(value))
-            elif existing_value_type is frozenset:
-                settings[key] = frozenset(_as_list(settings.get(key)))
-            elif existing_value_type is bool:
-                # Only some configuration formats support native boolean values.
-                if not isinstance(value, bool):
-                    value = _as_bool(value)
-                settings[key] = value
-            elif key.startswith(KNOWN_PREFIX):
-                settings[key] = _abspaths(os.path.dirname(file_path), _as_list(value))
-            elif key == "force_grid_wrap":
-                try:
-                    result = existing_value_type(value)
-                except ValueError:  # backwards compatibility for true / false force grid wrap
-                    result = 0 if str(value).lower().strip() == "false" else 2
-                settings[key] = result
-            elif key == "comment_prefix":
-                settings[key] = str(value).strip("'").strip('"')
-            else:
-                settings[key] = existing_value_type(value)
+            settings = _normalize_editorconfig(settings)
+        _convert_setting_types(settings, file_path)
 
     return settings
+
+
+def _normalize_editorconfig(settings: dict[str, object]) -> dict[str, object]:
+    indent_style = str(settings.pop("indent_style", "")).strip()
+    indent_size = str(settings.pop("indent_size", "")).strip()
+    if indent_size == "tab":
+        indent_size = str(settings.pop("tab_width", "")).strip()
+
+    if indent_style == "space":
+        settings["indent"] = " " * ((indent_size and int(indent_size)) or 4)
+
+    elif indent_style == "tab":
+        settings["indent"] = "\t" * ((indent_size and int(indent_size)) or 1)
+
+    max_line_length = str(settings.pop("max_line_length", "")).strip()
+    if max_line_length and (max_line_length == "off" or max_line_length.isdigit()):
+        settings["line_length"] = (
+            float("inf") if max_line_length == "off" else int(max_line_length)
+        )
+    return {
+        key: value
+        for key, value in settings.items()
+        if key in _DEFAULT_SETTINGS or key.startswith(KNOWN_PREFIX)
+    }
+
+
+def _convert_setting_types(settings: dict[str, object], file_path: str) -> None:
+    for key, value in settings.items():
+        existing_value_type = _get_str_to_type_converter(key)
+        if existing_value_type is tuple:
+            settings[key] = tuple(_as_list(value))
+        elif existing_value_type is frozenset:
+            settings[key] = frozenset(_as_list(settings.get(key)))
+        elif existing_value_type is bool:
+            # Only some configuration formats support native boolean values.
+            if not isinstance(value, bool):
+                value = _as_bool(value)
+            settings[key] = value
+        elif key.startswith(KNOWN_PREFIX):
+            settings[key] = _abspaths(os.path.dirname(file_path), _as_list(value))
+        elif key == "force_grid_wrap":
+            try:
+                result = existing_value_type(value)
+            except ValueError:  # backwards compatibility for true / false force grid wrap
+                result = 0 if str(value).lower().strip() == "false" else 2
+            settings[key] = result
+        elif key == "comment_prefix":
+            settings[key] = str(value).strip("'").strip('"')
+        else:
+            settings[key] = existing_value_type(value)
 
 
 def format_section_comment(comment_prefix: str, comment: str) -> str:
