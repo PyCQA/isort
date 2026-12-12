@@ -862,6 +862,14 @@ def find_all_configs(path: str, config_overrides: dict[str, Any] | None = None) 
     return trie_root
 
 
+def _editorconfig_tab_indent(indent_size: str, tab_width: str) -> str:
+    if not indent_size.isdigit() or int(indent_size) == 0:
+        return "\t"
+    size = int(indent_size)
+    width = int(tab_width) if tab_width.isdigit() and int(tab_width) else size
+    return "\t" * (size // width) + " " * (size % width)
+
+
 def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, object]:
     settings: dict[str, object] = {}
 
@@ -908,14 +916,15 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
         if file_path.endswith(".editorconfig"):
             indent_style = str(settings.pop("indent_style", "")).strip()
             indent_size = str(settings.pop("indent_size", "")).strip()
+            tab_width = str(settings.pop("tab_width", "")).strip()
             if indent_size == "tab":
-                indent_size = str(settings.pop("tab_width", "")).strip()
+                indent_size = tab_width
 
             if indent_style == "space":
                 settings["indent"] = " " * ((indent_size and int(indent_size)) or 4)
 
             elif indent_style == "tab":
-                settings["indent"] = "\t" * ((indent_size and int(indent_size)) or 1)
+                settings["indent"] = _editorconfig_tab_indent(indent_size, tab_width)
 
             max_line_length = str(settings.pop("max_line_length", "")).strip()
             if max_line_length and (max_line_length == "off" or max_line_length.isdigit()):
