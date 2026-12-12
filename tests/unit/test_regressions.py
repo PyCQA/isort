@@ -686,6 +686,133 @@ from m import a as y  # second
     assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
 
 
+def test_combine_as_force_single_line_keeps_comment_on_multi_member_line_issue_2841() -> None:
+    """A trailing comment after several plain members stays on the last one.
+
+    See: https://github.com/PyCQA/isort/issues/2841
+    """
+    test_input = """from m import (
+    a as x,  # first
+    b, c,  # second
+)
+"""
+    expected_output = """from m import a as x  # first
+from m import b
+from m import c  # second
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True)
+
+    assert output == expected_output
+    assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
+
+
+def test_combine_as_force_single_line_keeps_noqa_on_multi_member_line_issue_2841() -> None:
+    """A line-scoped ``# noqa`` stays on every member split from that line.
+
+    See: https://github.com/PyCQA/isort/issues/2841
+    """
+    test_input = """from m import (
+    a as x,  # first
+    b, c,  # noqa: F401
+)
+"""
+    expected_output = """from m import a as x  # first
+from m import b  # noqa: F401
+from m import c  # noqa: F401
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True)
+
+    assert output == expected_output
+    assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
+
+
+def test_remove_redundant_alias_keeps_trailing_comment_issue_2844() -> None:
+    """Removing a redundant alias must not drop its trailing comment.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = "from m import a as a  # keep\n"
+    assert isort.code(source, remove_redundant_aliases=True) == "from m import a  # keep\n"
+
+
+def test_remove_redundant_alias_keeps_line_comment_issue_2844() -> None:
+    """A line comment stays on the statement when a redundant alias shares it.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = "from m import a as a, b  # keep\n"
+    assert isort.code(source, remove_redundant_aliases=True) == "from m import a, b  # keep\n"
+
+
+def test_remove_redundant_alias_keeps_member_comment_issue_2844() -> None:
+    """A redundant alias's own line comment survives the alias removal.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = """from m import (
+    a as a,  # keep
+)
+"""
+    assert isort.code(source, remove_redundant_aliases=True) == "from m import a  # keep\n"
+
+
+@pytest.mark.parametrize(
+    ("comment", "merged"),
+    [
+        ("# noqa: F401", "# noqa: F401; explanation"),
+        ("# type: ignore", "# type: ignore  # explanation"),
+        ("# type: ignore[attr-defined]", "# type: ignore[attr-defined]  # explanation"),
+    ],
+)
+def test_remove_redundant_alias_merges_existing_comment_issue_2844(
+    comment: str, merged: str
+) -> None:
+    """A redundant alias must not replace a comment already on the plain name.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = f"""from m import a  {comment}
+from m import (
+    a as a,  # explanation
+)
+"""
+    assert (
+        isort.code(
+            source,
+            remove_redundant_aliases=True,
+            combine_as_imports=True,
+            force_single_line=True,
+        )
+        == f"from m import a  {merged}\n"
+    )
+
+
+@pytest.mark.parametrize("directive", ["type: ignore", "type: ignore[attr-defined]"])
+def test_remove_redundant_alias_moves_type_ignore_first_issue_2844(directive: str) -> None:
+    """A ``type: ignore`` from the alias moves ahead of an existing comment.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = f"""from m import a  # explanation
+from m import a as a  # {directive}
+"""
+    expected = f"from m import a  # {directive}  # explanation\n"
+    assert isort.code(source, remove_redundant_aliases=True) == expected
+
+
+def test_remove_redundant_alias_keeps_comment_off_straight_import_issue_2844() -> None:
+    """A redundant from-alias never donates its comment to a straight import.
+
+    See: https://github.com/PyCQA/isort/issues/2844
+    """
+    source = "import a.b  # straight\nfrom a import b as b  # from\n"
+    expected = "import a.b  # straight\nfrom a import b  # from\n"
+    assert isort.code(source, remove_redundant_aliases=True) == expected
+    assert isort.code(expected, remove_redundant_aliases=True) == expected
+
+
 def test_incorrect_grouping_when_comments_issue_1396() -> None:
     """Test to ensure isort groups import correct independent of the comments present.
     See: https://github.com/pycqa/isort/issues/1396
