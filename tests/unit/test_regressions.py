@@ -3440,3 +3440,85 @@ def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased()
         isort.code("import a as a\nimport a as b\n", remove_redundant_aliases=True)
         == "import a\nimport a as b\n"
     )
+
+
+@pytest.mark.parametrize(
+    "closing_line",
+    [
+        "); x = 1",
+        ") ; x = 1",
+        ");",
+        "); import os",
+        "); import os  # note",
+        '); x = "a#b"',
+    ],
+)
+def test_parenthesized_import_followed_by_semicolon_stops_collection_issue_2679(
+    closing_line: str,
+) -> None:
+    """A closing parenthesis before a semicolon ends the parenthesized import.
+
+    Subsequent imports must still be parsed and sorted instead of being consumed
+    through EOF.
+    See: https://github.com/PyCQA/isort/issues/2679
+    """
+    source = f"from pkg.mod import (\n    y,\n{closing_line}\n\nimport z\nimport a\n"
+    expected = f"from pkg.mod import (\n    y,\n{closing_line}\n\nimport a\nimport z\n"
+    output = isort.code(source)
+    assert ast.parse(output)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_backslash_then_parenthesized_import_followed_by_semicolon_issue_2679() -> None:
+    """Backslash-continued parenthesized imports also stop at a ``);`` closer.
+
+    See: https://github.com/PyCQA/isort/issues/2679
+    """
+    source = "from pkg.mod import \\\n    (\n    y,\n); x = 1\n\nimport z\nimport a\n"
+    expected = "from pkg.mod import \\\n    (\n    y,\n); x = 1\n\nimport a\nimport z\n"
+    output = isort.code(source)
+    assert ast.parse(output)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_float_to_top_skipped_parenthesized_import_with_semicolon_issue_2679() -> None:
+    """``float_to_top`` recognizes ``);`` when advancing past a skipped parenthesized import.
+
+    See: https://github.com/PyCQA/isort/issues/2679
+    """
+    source = "from pkg.mod import (  # isort: skip\n    y,\n); x = 1\n\nimport z\nimport a\n"
+    expected = "from pkg.mod import (  # isort: skip\n    y,\n); x = 1\nimport a\nimport z\n"
+    output = isort.code(source, float_to_top=True)
+    assert ast.parse(output)
+    assert output == expected
+    assert isort.code(output, float_to_top=True) == output
+
+
+@pytest.mark.parametrize(
+    ("skip_comment", "separator"),
+    [
+        ("", "\n\n"),
+        ("  # isort: skip", "\n"),
+    ],
+)
+def test_float_to_top_parenthesized_import_with_multiline_semicolon_rhs_issue_2679(
+    skip_comment: str,
+    separator: str,
+) -> None:
+    """Do not split a multiline parenthesized expression that starts after ``);``.
+
+    See: https://github.com/PyCQA/isort/issues/2679
+    """
+    source = (
+        f"from pkg.mod import ({skip_comment}\n    y,\n); x = (\n    1\n)\n\nimport z\nimport a\n"
+    )
+    expected = (
+        f"from pkg.mod import ({skip_comment}\n    y,\n); x = (\n    1\n){separator}"
+        "import a\nimport z\n"
+    )
+    output = isort.code(source, float_to_top=True)
+    assert ast.parse(output)
+    assert output == expected
+    assert isort.code(output, float_to_top=True) == output
