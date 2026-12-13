@@ -9,6 +9,7 @@ from warnings import warn
 from . import place
 from ._parse_utils import (
     _ImportType,
+    closes_parenthesized_import,
     collect_import_continuation,
     import_type,
     normalize_from_import_string,
@@ -181,11 +182,11 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         commentless = starting_line.split("#", 1)[0]
                         if (
                             "(" in commentless
-                            and not commentless.rstrip().endswith(")")
+                            and not closes_parenthesized_import(commentless)
                             and import_index < line_count
                         ):
-                            while import_index < line_count and not commentless.rstrip().endswith(
-                                ")"
+                            while import_index < line_count and not closes_parenthesized_import(
+                                commentless
                             ):
                                 commentless = in_lines[import_index].split("#", 1)[0]
                                 import_index += 1
