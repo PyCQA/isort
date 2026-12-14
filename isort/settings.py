@@ -856,7 +856,10 @@ def find_all_configs(path: str, config_overrides: dict[str, Any] | None = None) 
                     config_data = {}
 
                 if config_data:
-                    trie_root.insert(potential_config_file, {**config_data, **config_overrides})
+                    trie_root.insert(
+                        potential_config_file,
+                        {"directory": dirpath, **config_data, **config_overrides},
+                    )
                     break
 
     return trie_root
