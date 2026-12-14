@@ -113,10 +113,11 @@ def _float_to_top(
                     extension,
                     import_type="import",
                 )
-                if sorted_output:
-                    # The output ends with the newline of its last line; a chunk of only
-                    # blank lines has no last line and must keep all of them.
-                    extra_space = extra_space.replace(parsed.line_separator, "", 1)
+                # The output ends with the newline of its last line; a chunk of only
+                # blank lines has no last line and must keep all of them.
+                extra_space = extra_space.replace(
+                    parsed.line_separator, "", int(bool(sorted_output))
+                )
                 made_changes = made_changes or _has_changed(
                     before=before,
                     after=sorted_output,
