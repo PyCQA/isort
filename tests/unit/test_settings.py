@@ -89,6 +89,131 @@ class TestConfig:
         assert Config().is_skipped(Path("C:\\path\\isort.py"))
         assert Config(skip=["/path/isort.py"]).is_skipped(Path("C:\\path\\isort.py"))
 
+    @pytest.mark.parametrize("skip_path", ["src/resources.py", "src\\resources.py"])
+    def test_skip_relative_existing_file_path(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        skip_path: str,
+    ) -> None:
+        target = tmp_path / "src" / "resources.py"
+        target.parent.mkdir()
+        target.touch()
+        other = tmp_path / "other" / "resources.py"
+        other.parent.mkdir()
+        other.touch()
+        monkeypatch.chdir(tmp_path)
+
+        config = Config(skip=[skip_path])
+        extended_config = Config(extend_skip=[skip_path])
+        cached_skips = config.posix_skips
+        cached_extended_skips = extended_config.posix_skips
+
+        assert config.is_skipped(target)
+        assert config.is_skipped(target.relative_to(tmp_path))
+        assert not config.is_skipped(other)
+        assert config.posix_skips is cached_skips
+        assert extended_config.is_skipped(target)
+        assert extended_config.is_skipped(target.relative_to(tmp_path))
+        assert not extended_config.is_skipped(other)
+        assert extended_config.posix_skips is cached_extended_skips
+
+    @pytest.mark.parametrize("separator", ["/", "\\"])
+    def test_skip_absolute_existing_file_path(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        separator: str,
+    ) -> None:
+        target = tmp_path / "src" / "resources.py"
+        target.parent.mkdir()
+        target.touch()
+        other = tmp_path / "other" / "resources.py"
+        other.parent.mkdir()
+        other.touch()
+        monkeypatch.chdir(tmp_path)
+        skip_path = target.as_posix().replace("/", separator)
+        config = Config(skip=[skip_path])
+        extended_config = Config(extend_skip=[skip_path])
+
+        assert config.is_skipped(target)
+        assert config.is_skipped(target.relative_to(tmp_path))
+        assert not config.is_skipped(other)
+        assert extended_config.is_skipped(target)
+        assert extended_config.is_skipped(target.relative_to(tmp_path))
+        assert not extended_config.is_skipped(other)
+
+    @pytest.mark.parametrize("skip_path", ["src/generated", "src\\generated"])
+    def test_skip_relative_existing_directory_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, skip_path: str
+    ) -> None:
+        target = tmp_path / "src" / "generated"
+        target.mkdir(parents=True)
+        other = tmp_path / "other" / "generated"
+        other.mkdir(parents=True)
+        monkeypatch.chdir(tmp_path)
+        config = Config(skip=[skip_path])
+        extended_config = Config(extend_skip=[skip_path])
+
+        assert config.is_skipped(target)
+        assert not config.is_skipped(other)
+        assert extended_config.is_skipped(target)
+        assert not extended_config.is_skipped(other)
+
+    @pytest.mark.parametrize("separator", ["/", "\\"])
+    def test_skip_absolute_existing_directory_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, separator: str
+    ) -> None:
+        target = tmp_path / "src" / "generated"
+        target.mkdir(parents=True)
+        other = tmp_path / "other" / "generated"
+        other.mkdir(parents=True)
+        monkeypatch.chdir(tmp_path)
+        skip_path = target.as_posix().replace("/", separator)
+        config = Config(skip=[skip_path])
+        extended_config = Config(extend_skip=[skip_path])
+
+        assert config.is_skipped(target)
+        assert not config.is_skipped(other)
+        assert extended_config.is_skipped(target)
+        assert not extended_config.is_skipped(other)
+
+    @pytest.mark.parametrize("skip_name", ["src", "resources.py"])
+    def test_skip_path_components(self, tmp_path: Path, skip_name: str) -> None:
+        target = tmp_path / "src" / "resources.py"
+        target.parent.mkdir()
+        target.touch()
+        other = tmp_path / "other.py"
+        other.touch()
+        config = Config(skip=[skip_name])
+        extended_config = Config(extend_skip=[skip_name])
+
+        assert config.is_skipped(target)
+        assert not config.is_skipped(other)
+        assert extended_config.is_skipped(target)
+        assert not extended_config.is_skipped(other)
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-qualified paths")
+    def test_skip_path_preserves_drive(self, tmp_path: Path) -> None:
+        target = tmp_path / "resources.py"
+        target.touch()
+        other_drive = "D:" if target.drive.upper() == "C:" else "C:"
+        other_path = other_drive + target.as_posix()[2:]
+
+        assert Config(skip=[target.as_posix()]).is_skipped(target)
+        assert not Config(skip=[other_path]).is_skipped(target)
+        assert Config(extend_skip=[target.as_posix()]).is_skipped(target)
+        assert not Config(extend_skip=[other_path]).is_skipped(target)
+
+    @pytest.mark.skipif(os.sep != "/", reason="POSIX paths can contain literal backslashes")
+    def test_skip_path_preserves_literal_backslash(self, tmp_path: Path) -> None:
+        target = tmp_path / "generated\\legacy" / "resources.py"
+        target.parent.mkdir()
+        target.touch()
+
+        assert Config(skip=[str(target)]).is_skipped(target)
+        assert Config(extend_skip=[str(target)]).is_skipped(target)
+
     def test_is_supported_filetype(self) -> None:
         assert self.instance.is_supported_filetype("file.py")
         assert self.instance.is_supported_filetype("file.pyi")
@@ -148,6 +273,39 @@ class TestConfig:
 def test_as_list() -> None:
     assert settings._as_list([" one "]) == ["one"]
     assert settings._as_list("one,two") == ["one", "two"]
+
+
+def test_known_pattern_directory_with_forward_slash(tmp_path: Path) -> None:
+    """A known_* entry ending in "/" names a directory of packages on every platform,
+    including Windows, where os.path.sep is a backslash.
+    """
+    (tmp_path / "vendor" / "foo").mkdir(parents=True)
+    (tmp_path / "vendor" / "bar").mkdir()
+    (tmp_path / "plugins" / "baz").mkdir(parents=True)
+    (tmp_path / ".isort.cfg").write_text(
+        "[isort]\n"
+        "known_first_party = vendor/\n"
+        "known_plugins = plugins/\n"
+        "sections = FUTURE,STDLIB,THIRDPARTY,PLUGINS,FIRSTPARTY,LOCALFOLDER\n",
+        "utf8",
+    )
+
+    config = Config(settings_path=str(tmp_path))
+    assert config.known_other["plugins"] == frozenset({f"{tmp_path.as_posix()}/plugins/"})
+    assert place_module("foo", config=config) == "FIRSTPARTY"
+    assert place_module("bar", config=config) == "FIRSTPARTY"
+    assert place_module("baz", config=config) == "PLUGINS"
+
+
+def test_known_pattern_with_escaped_dot_is_kept(tmp_path: Path) -> None:
+    """Only directory entries get "/" separators: a backslash in a module pattern
+    escapes a regex character, also on Windows.
+    """
+    (tmp_path / ".isort.cfg").write_text("[isort]\nknown_first_party = foo\\.bar\n", "utf8")
+
+    config = Config(settings_path=str(tmp_path))
+    assert config.known_first_party == frozenset({"foo\\.bar"})
+    assert place_module("foo.bar", config=config) == "FIRSTPARTY"
 
 
 def _write_simple_settings(tmp_file: Path) -> None:
@@ -329,6 +487,29 @@ def test_as_bool() -> None:
         settings._as_bool("truthy")
 
 
+def test_find_all_configs_ignores_settings_path_overrides(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / ".isort.cfg").write_text("[settings]\nprofile=black\n", "utf-8")
+
+    config_trie = settings.find_all_configs(
+        str(tmp_path),
+        {
+            "line_length": 100,
+            "settings_path": str(tmp_path),
+            "settings_file": str(tmp_path / "other.cfg"),
+        },
+    )
+
+    project_config = config_trie.search(str(project / "test.py"))[1]
+    assert project_config["profile"] == "black"
+    assert project_config["line_length"] == 100
+    assert "settings_path" not in project_config
+    assert "settings_file" not in project_config
+
+    assert config_trie.search(str(tmp_path / "test.py")) == ("default", {"line_length": 100})
+
+
 def test_find_all_configs(tmp_path: Path) -> None:
     setup_cfg = """
 [isort]
@@ -391,3 +572,40 @@ something = nothing
 
     config_info_4 = config_trie.search(str(tmp_path / "file4.py"))
     assert config_info_4[0] == "default"
+
+
+@pytest.mark.parametrize(
+    ("comment_prefix", "comment", "expected"),
+    [
+        ("", "#region Standard Library", "#region Standard Library"),
+        ("   ", "#region Standard Library", "#region Standard Library"),
+        ("  #", "Standard Library", "# Standard Library"),
+        (" #", "Standard Library", "# Standard Library"),
+        ("# ", "Standard Library", "# Standard Library"),
+        ("#\t", "Standard Library", "#\tStandard Library"),
+        ("##", "Standard Library", "## Standard Library"),
+        ("## ", "Standard Library", "## Standard Library"),
+    ],
+)
+def test_format_section_comment(comment_prefix: str, comment: str, expected: str) -> None:
+    assert settings.format_section_comment(comment_prefix, comment) == expected
+
+
+def test_section_comments_respect_comment_prefix() -> None:
+    config = Config(
+        comment_prefix="",
+        import_heading_stdlib="#region Standard Library",
+        import_heading_thirdparty="",
+        import_footer_stdlib="#endregion Standard Library",
+        import_footer_thirdparty="",
+    )
+    assert config.section_comments == ("#region Standard Library",)
+    assert config.section_comments_end == ("#endregion Standard Library",)
+
+    prefixed = Config(
+        comment_prefix="##",
+        import_heading_stdlib="Standard Library",
+        import_footer_stdlib="Standard Library End",
+    )
+    assert prefixed.section_comments == ("## Standard Library",)
+    assert prefixed.section_comments_end == ("## Standard Library End",)

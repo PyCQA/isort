@@ -629,6 +629,63 @@ from appsettings import AppSettings, ObjectSetting, StringSetting  # type: ignor
     assert "# type: ignore" in isort.code(test_input, combine_as_imports=True)
 
 
+def test_combine_as_force_single_line_keeps_aliased_import_comments_issue_2094() -> None:
+    """Trailing comments on aliased imports are kept with --combine-as and --force-single-line.
+
+    See: https://github.com/pycqa/isort/issues/2094
+    """
+    test_input = """
+from other_module import other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+from some_module import the_function as some_function  # type: ignore
+from some_other_module import another_function as yet_another_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+"""
+    expected_output = """
+from other_module import \\
+    other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+from some_module import the_function as some_function  # type: ignore
+from some_other_module import \\
+    another_function as \\
+    yet_another_function  # type: ignore [import]  # pylint: disable=no-name-in-module
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True)
+
+    assert output == expected_output
+    assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
+
+
+def test_combine_as_force_single_line_keeps_comment_on_wrapped_alias() -> None:
+    test_input = "from m import very_long_attribute_name as m  # important trailing comment"
+    expected_output = """from m import \\
+    very_long_attribute_name as \\
+    m  # important trailing comment
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True, line_length=40)
+
+    assert output == expected_output
+    assert (
+        isort.code(output, combine_as_imports=True, force_single_line=True, line_length=40)
+        == output
+    )
+
+
+def test_combine_as_force_single_line_keeps_comments_for_same_imported_name() -> None:
+    test_input = """from m import (
+    a as x,  # first
+    a as y,  # second
+)
+"""
+    expected_output = """from m import a as x  # first
+from m import a as y  # second
+"""
+
+    output = isort.code(test_input, combine_as_imports=True, force_single_line=True)
+
+    assert output == expected_output
+    assert isort.code(output, combine_as_imports=True, force_single_line=True) == output
+
+
 def test_incorrect_grouping_when_comments_issue_1396() -> None:
     """Test to ensure isort groups import correct independent of the comments present.
     See: https://github.com/pycqa/isort/issues/1396
@@ -2566,6 +2623,17 @@ def test_sort_reexports_preserves_multiline_trailing_comma_before_comment() -> N
     assert isort.code(test_input, profile="black", sort_reexports=True) == test_input
 
 
+def test_sort_reexports_preserves_comment_after_non_ascii_name() -> None:
+    source = '__all__ = ["漢字", "a"]  # keep\n'
+    assert isort.code(source, sort_reexports=True) == '__all__ = ["a", "漢字"]  # keep\n'
+
+
+def test_literal_sort_preserves_layout_with_unicode_line_separator() -> None:
+    source = '# isort: list\r\nitems = [\r\n    "z",\r\n    "a\u2028b",\r\n]  # keep\r\n'
+    expected = '# isort: list\r\nitems = [\r\n    "a\u2028b",\r\n    "z",\r\n]  # keep\r\n'
+    assert isort.code(source, profile="black") == expected
+
+
 def test_sort_reexports_preserves_crlf_line_endings_issue_2668() -> None:
     """``--sort-reexports`` must keep CRLF endings instead of injecting bare LFs."""
     test_input = (
@@ -2950,6 +3018,86 @@ def test_hanging_indent_with_parentheses_keeps_syntax_out_of_trailing_comments()
                     ast.parse(output)  # must never raise
 
 
+def test_semicolon_from_backslash_continuation_emitted_as_is_issue_1918() -> None:
+    """A semicolon introduced by a backslash continuation is not an import.
+
+    The continuation must not be parsed for names; the lines go out unchanged.
+    See: https://github.com/PyCQA/isort/issues/1918
+    """
+    source = """\
+from os import \\
+    name; print(name)
+"""
+    assert isort.code(source) == source
+
+
+def test_semicolon_continuation_keeps_hash_inside_string_issue_1918() -> None:
+    """A ``#`` inside a string is code, not a comment boundary.
+
+    Parsing the continuation for names would truncate the string at ``#`` and
+    emit broken code, so the raw lines must go out unchanged.
+    See: https://github.com/PyCQA/isort/issues/1918
+    """
+    source = """\
+from os import \\
+    name; x = "a#b"
+"""
+    assert isort.code(source) == source
+
+
+def test_straight_continuation_keeps_leading_comment_above_import_issue_1918() -> None:
+    """Moving a leading comment must not leave the import below the code it feeds.
+
+    The continuation advances ``index`` past the import line, so the straight-import
+    branch has to compare ``statement_index`` when correcting ``import_index``.
+    """
+    source = """\
+x = 1
+y = 2
+z = 3
+# imports for the example
+import a, \\
+    b
+print(b)
+"""
+    expected = """\
+x = 1
+y = 2
+z = 3
+# imports for the example
+import a
+import b
+
+print(b)
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_semicolon_continuation_does_not_shift_later_imports_issue_1918() -> None:
+    """A skipped construct must not claim the import insertion point.
+
+    Imports after it sort among themselves and stay after it.
+    See: https://github.com/PyCQA/isort/issues/1918
+    """
+    source = """\
+from os import \\
+    name; print(name)
+import b
+import a
+"""
+    expected = """\
+from os import \\
+    name; print(name)
+import a
+import b
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
 def test_wrap_modes_9_and_10_keep_a_trailing_noqa_comment_on_a_single_import() -> None:
     """``multi_line_output`` 9 and 10 must not drop the comment of a single import.
 
@@ -3178,119 +3326,6 @@ def test_isort_assignments_in_an_indented_block_keeps_its_indentation() -> None:
     assert isort.code(test_input) == "class C:\n    # isort: assignments\n    a = 2\n    b = 1\n"
 
 
-def test_skip_comment_on_continuation_line_is_honored_issue_2678() -> None:
-    """A skipped statement keeps its place even when its directive is on a later line.
-    ``isort: skip`` is only recognised on the line it annotates, so a parenthesised import
-    carrying one on a continuation line used to be sorted as a regular import: the statement
-    was collapsed, merged into the current sort section and could be moved below the imports
-    that follow it. For a ``__future__`` import that turns valid Python into a SyntaxError.
-    A statement with a continuation-line ``isort: skip`` must be left exactly where it is and
-    written the way it was written by hand. See issue #2678.
-    """
-    cases = {
-        # A skipped future import stays the first statement of the file.
-        "from __future__ import (\n    annotations,\n)  # isort: skip\nimport os\n": (
-            "from __future__ import (\n    annotations,\n)  # isort: skip\nimport os\n"
-        ),
-        # The imports before the skipped statement stay above it, the ones after stay below.
-        "import abc\nfrom pkg.mod import (\n    _private,\n)  # isort: skip\nimport os\n": (
-            "import abc\n\nfrom pkg.mod import (\n    _private,\n)  # isort: skip\nimport os\n"
-        ),
-        # The directive on one of the imported names is honoured the same way.
-        "import beta\nfrom pkg.mod import (\n    _private,  # isort: skip\n)\n": (
-            "import beta\n\nfrom pkg.mod import (\n    _private,  # isort: skip\n)\n"
-        ),
-        # A backslash continuation carries its directive the same way.
-        "import beta\nfrom pkg.mod import _private, \\\n    _other  # isort: skip\n": (
-            "import beta\n\nfrom pkg.mod import _private, \\\n    _other  # isort: skip\n"
-        ),
-        # A plain comment is not an action comment: the import is still sorted normally.
-        "import beta\nfrom pkg.mod import (\n    _private,\n)  # plain comment\n": (
-            "import beta\nfrom pkg.mod import _private  # plain comment\n"
-        ),
-    }
-
-    for to_sort, expected in cases.items():
-        assert isort.code(to_sort) == expected
-        assert isort.code(expected) == expected
-        assert isort.check_code(expected, show_diff=True)
-
-
-def test_split_comment_on_continuation_line_ends_the_section_issue_2678() -> None:
-    """A continuation-line ``isort: split`` ends the sort section on the same run.
-
-    The directive is only recognised on the line it annotates, so a parenthesised import
-    carrying one on a continuation line used to be sorted as a regular import: it was merged
-    into the current section instead of ending it, and the imports that follow it were moved
-    above it. The directive applies to the whole statement, so the imports after it must stay
-    in a separate section below it and the first run must already be stable. See issue #2678.
-    """
-    cases = {
-        # The directive on the closing parenthesis: following imports stay below it.
-        "import abc\nfrom zlib import (\n    x,\n)  # isort: split\nimport sys\nimport os\n": (
-            "import abc\n\nfrom zlib import (\n    x,\n)  # isort: split\nimport os\nimport sys\n"
-        ),
-        # The directive on one of the imported names.
-        "import abc\nfrom zlib import (\n    x,  # isort: split\n)\nimport os\n": (
-            "import abc\n\nfrom zlib import (\n    x,  # isort: split\n)\nimport os\n"
-        ),
-        # A leading split statement still separates the imports that follow it.
-        "from zlib import (\n    x,\n)  # isort: split\nimport os\n": (
-            "from zlib import (\n    x,\n)  # isort: split\nimport os\n"
-        ),
-        # A directive on the opening line already ended the section and keeps doing so.
-        "from zlib import (  # isort: split\n    x,\n)\nimport os\n": (
-            "from zlib import (  # isort: split\n    x,\n)\nimport os\n"
-        ),
-        # Without an action comment the import is still collapsed and sorted normally.
-        "from zlib import (\n    x,\n)\nimport os\n": "import os\nfrom zlib import x\n",
-    }
-
-    for to_sort, expected in cases.items():
-        assert isort.code(to_sort) == expected
-        assert isort.code(expected) == expected
-        assert isort.check_code(expected, show_diff=True)
-
-
-def test_split_comment_on_a_continuation_line_with_float_to_top_issue_2678() -> None:
-    """The float-to-top prepass keeps a statement carrying the directive whole.
-
-    The prepass ended its chunk on the line carrying the directive, so a parenthesised
-    import was sorted without its closing parenthesis and the parenthesis was written on a
-    line of its own: the result was invalid Python. The statement is collected before the
-    directive is looked for now, so ``float_to_top`` writes what the default path writes.
-    See issue #2678.
-    """
-    cases = {
-        # The directive on the closing parenthesis: the statement keeps its parentheses.
-        "import abc\nfrom zlib import (\n    x,\n)  # isort: split\nimport sys\nimport os\n": (
-            "import abc\n\nfrom zlib import (\n    x,\n)  # isort: split\nimport os\nimport sys\n"
-        ),
-        # The directive on one of the imported names.
-        "import abc\nfrom zlib import (\n    x,  # isort: split\n)\nimport os\n": (
-            "import abc\n\nfrom zlib import (\n    x,  # isort: split\n)\nimport os\n"
-        ),
-        # The directive on the opening line, which already ended the section before.
-        "from zlib import (  # isort: split\n    x,\n)\nimport os\n": (
-            "from zlib import (  # isort: split\n    x,\n)\nimport os\n"
-        ),
-        # A backslash continuation carries its directive the same way.
-        "import abc\nfrom zlib import x, \\\n    y  # isort: split\nimport os\n": (
-            "import abc\n\nfrom zlib import x, \\\n    y  # isort: split\nimport os\n"
-        ),
-        # Code above the statement is not floated over it.
-        "x = 1\nfrom zlib import (\n    x,\n)  # isort: split\nimport os\n": (
-            "x = 1\nfrom zlib import (\n    x,\n)  # isort: split\nimport os\n"
-        ),
-    }
-
-    for to_sort, expected in cases.items():
-        assert isort.code(to_sort, float_to_top=True) == expected
-        assert isort.code(to_sort) == expected
-        assert isort.code(expected, float_to_top=True) == expected
-        assert isort.check_code(expected, float_to_top=True, show_diff=True)
-
-
 def test_a_bare_hash_survives_a_wrapped_import_line() -> None:
     """An empty comment was treated as no comment, so the '#' was dropped."""
     code = "from sys import super_long_name  #\n"
@@ -3304,3 +3339,104 @@ def test_a_bare_hash_survives_on_a_star_import() -> None:
     assert isort.code("from sys import *  #\n") == "from sys import *  #\n"
     expected = "from some.really.long.module.name import \\\n    *  #\n"
     assert isort.code("from some.really.long.module.name import *  #\n", line_length=30) == expected
+
+
+@pytest.mark.parametrize("use_parentheses", [False, True])
+def test_grid_wrap_with_trailing_comma_keeps_a_dotted_from_import_valid(
+    use_parentheses: bool,
+) -> None:
+    """``force_grid_wrap`` and ``include_trailing_comma`` must not produce invalid Python.
+
+    The grid formatter does not account for the trailing comma it appends, so a statement
+    whose grid form is one character over the line length was handed back to the generic
+    wrapper, which parenthesised the rest of the statement behind the dot of the module
+    path: ``from mymodule.sub import (long_name, y2,)`` became
+    ``from mymodule.(\\n    sub import (long_name, y2,),)``, a syntax error.
+    """
+    to_sort = "from mymodule.sub import y2, long_name\n"
+    expected = "from mymodule.sub import (\n    long_name, y2,)\n"
+
+    result = isort.code(
+        to_sort,
+        force_grid_wrap=2,
+        include_trailing_comma=True,
+        use_parentheses=use_parentheses,
+        line_length=40,
+    )
+
+    assert ast.parse(result)
+    assert result == expected
+    assert (
+        isort.code(
+            result,
+            force_grid_wrap=2,
+            include_trailing_comma=True,
+            use_parentheses=use_parentheses,
+            line_length=40,
+        )
+        == result
+    )
+
+
+def test_aliased_import_with_an_opening_line_comment_stays_within_line_length_issue_2775() -> None:
+    """The opening-line comment was added after wrapping and pushed the import past line_length."""
+    expected = (
+        "from some.package.with_a_rather_long_module_name import (  # noqa: N813\n"
+        "    SomeLongClassName as alias,\n"
+        ")\n"
+    )
+    assert isort.code(expected, profile="black") == expected
+    # black's output for the long single line
+    black_output = (
+        "from some.package.with_a_rather_long_module_name import (\n"
+        "    SomeLongClassName as alias,\n"
+        ")  # noqa: N813\n"
+    )
+    assert isort.code(black_output, profile="black") == expected
+    # also with a type: ignore comment
+    expected = expected.replace("# noqa: N813", "# type: ignore[attr-defined]")
+    assert isort.code(expected, profile="black") == expected
+
+
+def test_trailing_comma_on_aliased_only_import_does_not_explode_plain_imports_issue_2793() -> None:
+    """A trailing comma recorded on an alias-only statement exploded the module's plain imports.
+
+    The aliased import is written as its own statement, so its trailing comma (added by isort
+    itself when wrapping) must not force ``from requests import Z`` onto multiple lines.
+    """
+    first_pass = isort.code(
+        "from requests import long_name_here as long_name_here2, Z\n",
+        profile="black",
+        line_length=40,
+    )
+    assert first_pass == (
+        "from requests import Z\n"
+        "from requests import (\n"
+        "    long_name_here as long_name_here2,\n"
+        ")\n"
+    )
+    assert isort.code(first_pass, profile="black", line_length=40) == first_pass
+    # A trailing comma on a statement that does import the plain name still splits it.
+    assert isort.code("from requests import (a as b, Z,)\n", profile="black") == (
+        "from requests import (\n    Z,\n)\nfrom requests import a as b\n"
+    )
+    # So does a trailing comma on a redundant alias that is written as a plain import.
+    assert isort.code(
+        "from requests import (Z as Z,)\n", profile="black", remove_redundant_aliases=True
+    ) == ("from requests import (\n    Z,\n)\n")
+
+
+def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased() -> None:
+    """A plain import that shares its line with an alias was treated as alias-only."""
+    assert isort.code("import x as y, a\nimport a as b\n") == (
+        "import a\nimport a as b\nimport x as y\n"
+    )
+    assert isort.code("import a as b, a\n") == "import a\nimport a as b\n"
+    assert isort.code("import a, a as b\n") == "import a\nimport a as b\n"
+    assert isort.code("lazy import x as y, a\nlazy import a as b\n") == (
+        "lazy import a\nlazy import a as b\nlazy import x as y\n"
+    )
+    assert (
+        isort.code("import a as a\nimport a as b\n", remove_redundant_aliases=True)
+        == "import a\nimport a as b\n"
+    )

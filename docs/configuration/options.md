@@ -44,16 +44,38 @@ py_version=39
 
 ## Force To Top
 
-Force specific imports to the top of their appropriate section.
+Force specific imports to the top of their appropriate section. The order of specified modules is preserved at the top of the section.
 
 **Type:** List of Strings  
-**Default:** `frozenset()`  
+**Default:** `()`
 **Config default:** `[]`  
 **Python & Config File Name:** force_to_top  
 **CLI Flags:**
 
 - -t
 - --top
+
+**Examples:**
+
+### Example `.isort.cfg`
+
+```
+[settings]
+force_to_top=torch,tensorflow
+
+```
+
+### Example `pyproject.toml`
+
+```
+[tool.isort]
+force_to_top = ["torch", "tensorflow"]
+
+```
+
+### Example cli usage
+
+`isort -t torch -t tensorflow`
 
 ## Skip
 
@@ -1549,7 +1571,7 @@ Manually specify one or more namespace packages.
 
 ## Follow Links
 
-If `True` isort will follow symbolic links when doing recursive sorting.
+If `True`, isort follows symbolic links during path discovery. Within a Git repository, links are followed only when their targets remain inside that repository. Outside Git repositories, symlinks are always followed.
 
 **Type:** Bool  
 **Default:** `True`  
