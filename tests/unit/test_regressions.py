@@ -3440,3 +3440,44 @@ def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased()
         isort.code("import a as a\nimport a as b\n", remove_redundant_aliases=True)
         == "import a\nimport a as b\n"
     )
+
+
+def test_sort_reexports_keeps_all_name_with_non_ascii_issue_2855(tmp_path: Path) -> None:
+    """``--sort-reexports`` must not leave characters of the old ``__all__`` line behind.
+
+    The in-place rewrite of the line rolls the output stream back by the length of the
+    line it replaces, which is a character count, but the stream position it seeks to is
+    a byte offset. Every byte of a non-ASCII character on that line therefore left one
+    more character of the old line in front of the sorted one, turning ``__all__`` into
+    ``___all__``. See issue #2855.
+    """
+    path = tmp_path / "example.py"
+    path.write_text(
+        "from .request import Request\n"
+        "from .client import Client\n"
+        "\n"
+        '__all__ = ["Client", "Request"]  # \u00f6ffentliche API\n',
+        encoding="utf-8",
+    )
+
+    main(["--sort-reexports", str(path)])
+
+    assert path.read_text(encoding="utf-8") == (
+        "from .client import Client\n"
+        "from .request import Request\n"
+        "\n"
+        '__all__ = ["Client", "Request"]  # \u00f6ffentliche API\n'
+    )
+
+
+def test_sort_reexports_without_trailing_newline_matches_string_api_issue_2855(
+    tmp_path: Path,
+) -> None:
+    """A file whose ``__all__`` line ends the file must sort like the same text in memory."""
+    source = 'import sys\nimport os\n\n__all__ = ["b", "a"]'
+    path = tmp_path / "example.py"
+    path.write_text(source, encoding="utf-8")
+
+    main(["--sort-reexports", str(path)])
+
+    assert path.read_text(encoding="utf-8") == isort.code(source, sort_reexports=True)

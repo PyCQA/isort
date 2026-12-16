@@ -329,7 +329,14 @@ def process(
                     code_sorting_indent = line[: -len(line.lstrip())]
                     not_imports = True
                     code_sorting_section += line
-                    reexport_rollback = len(line)
+                    # The stream is rolled back by the width of this line in the stream,
+                    # which is bytes for a file and characters for an in-memory stream.
+                    # Counting characters on a file left one extra character of the old
+                    # line behind for every byte of a non-ASCII character. See issue #2855.
+                    stream_encoding = getattr(output_stream, "encoding", None)
+                    reexport_rollback = (
+                        len(line.encode(stream_encoding)) if stream_encoding else len(line)
+                    )
                     is_reexport = True
                 elif code_sorting:
                     if not stripped_line:
