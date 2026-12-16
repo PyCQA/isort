@@ -63,6 +63,11 @@ def _has_skip_comment(import_statement: str) -> bool:
     return any(comment in import_statement for comment in SKIP_IMPORT_COMMENTS)
 
 
+def _has_split_comment(statement: str) -> bool:
+    """Return whether a complete import statement carries an ``isort: split`` directive."""
+    return any(line.rstrip().endswith("# isort: split") for line in statement.splitlines())
+
+
 class _FloatToTopResult(NamedTuple):
     input_stream: TextIO
     verbose_output: list[str]
@@ -80,13 +85,38 @@ def _float_to_top(
     isort_off = False
     verbose_output: list[str] = []
     made_changes = False
+    in_import = False
+    pending_split = False
+    depth = 0
     for line in chain(input_stream, (None,)):
         stripped_line = line.strip() if line is not None else ""
         if isort_off and line is not None:
             if stripped_line == "# isort: on":
                 isort_off = False
             new_input += line
-        elif (
+            continue
+        # Keep a directive on a continuation line with the rest of its import statement.
+        if in_import and line is not None:
+            current += line
+            code = stripped_line.split("#")[0]
+            depth += code.count("(") - code.count(")")
+            pending_split = pending_split or line.rstrip().endswith("# isort: split")
+            if depth > 0 or code.endswith("\\"):
+                continue
+            in_import = False
+            if not pending_split:
+                continue
+            stripped_line = "# isort: split"
+            line = ""
+        elif line is not None and stripped_line.startswith(IMPORT_START_IDENTIFIERS):
+            code = stripped_line.split("#")[0]
+            depth = code.count("(") - code.count(")")
+            if depth > 0 or code.endswith("\\"):
+                current += line
+                in_import = True
+                pending_split = line.rstrip().endswith("# isort: split")
+                continue
+        if (
             line is None
             or stripped_line in ("# isort: split", "# isort: off")
             or line.rstrip().endswith("# isort: split")
@@ -420,9 +450,13 @@ def process(
                     # always floated to the top) makes isort splice the sorted block
                     # ahead of the skipped line and relocate it below the block. See #2092.
                     if (
-                        import_statement.lstrip().startswith("from")
-                        and "import" not in import_statement
-                    ) or (contains_imports and _has_skip_comment(import_statement)):
+                        (
+                            import_statement.lstrip().startswith("from")
+                            and "import" not in import_statement
+                        )
+                        or (contains_imports and _has_skip_comment(import_statement))
+                        or _has_split_comment(import_statement)
+                    ):
                         line = import_statement
                         not_imports = True
                     else:

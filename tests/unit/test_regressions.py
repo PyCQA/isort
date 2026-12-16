@@ -3440,3 +3440,42 @@ def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased()
         isort.code("import a as a\nimport a as b\n", remove_redundant_aliases=True)
         == "import a\nimport a as b\n"
     )
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "import abc\nfrom zlib import (\n    x,\n)  # isort: split\nimport sys\nimport os\n",
+            "import abc\n\nfrom zlib import (\n    x,\n)  # isort: split\nimport os\nimport sys\n",
+        ),
+        (
+            "import abc\nfrom zlib import (\n    x,  # isort: split\n)\nimport os\n",
+            "import abc\n\nfrom zlib import (\n    x,  # isort: split\n)\nimport os\n",
+        ),
+        (
+            "from zlib import (  # isort: split\n    x,\n)\nimport os\n",
+            "from zlib import (  # isort: split\n    x,\n)\nimport os\n",
+        ),
+        (
+            "import abc\nfrom zlib import x, \\\n    y  # isort: split\nimport os\n",
+            "import abc\n\nfrom zlib import x, \\\n    y  # isort: split\nimport os\n",
+        ),
+        (
+            "x = 1\nfrom zlib import (\n    x,\n)  # isort: split\nimport os\n",
+            "x = 1\nfrom zlib import (\n    x,\n)  # isort: split\nimport os\n",
+        ),
+        (
+            "from zlib import (\n    x,\n)\nimport os\n",
+            "import os\nfrom zlib import x\n",
+        ),
+    ],
+)
+def test_split_comment_on_continuation_line_issue_2678(
+    source: str, expected: str, float_to_top: bool
+) -> None:
+    """An ``isort: split`` directive on a continuation line applies to its whole statement."""
+    assert isort.code(source, float_to_top=float_to_top) == expected
+    assert isort.code(expected, float_to_top=float_to_top) == expected
+    assert isort.check_code(expected, float_to_top=float_to_top, show_diff=True)

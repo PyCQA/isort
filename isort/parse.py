@@ -260,6 +260,14 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                 out_lines.extend(in_lines[statement_index:index])
                 continue
 
+            if any(
+                extra_line.comment and "isort: split" in extra_line.comment
+                for extra_line in extra_lines
+            ):
+                out_lines.append(raw_lines[0])
+                out_lines.extend(in_lines[statement_index:index])
+                continue
+
             if import_index == -1:
                 import_index = statement_index - 1
 
