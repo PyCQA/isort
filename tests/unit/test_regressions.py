@@ -993,6 +993,98 @@ import y
     )
 
 
+@pytest.mark.parametrize("float_to_top", [False, True])
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n"])
+@pytest.mark.parametrize("surrounding_imports", [False, True])
+def test_closing_split_preserves_import_issue_2680(
+    float_to_top: bool, line_ending: str, surrounding_imports: bool
+) -> None:
+    source = "from collections import (\n    zeta,\n    Alpha,\n)  # isort: split\n"
+    if surrounding_imports:
+        source = "import z\n\n" + source + "\nimport a\n"
+    source = source.replace("\n", line_ending)
+
+    result = isort.code(source, float_to_top=float_to_top)
+    assert result == source
+    assert isort.code(result, float_to_top=float_to_top) == result
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
+def test_closing_split_preserves_nested_import_issue_2680(float_to_top: bool) -> None:
+    source = """
+def example():
+    import z
+
+    from collections import (
+        zeta,
+        Alpha,
+    )  # isort: split
+
+    import a
+"""
+
+    result = isort.code(source, float_to_top=float_to_top)
+    assert result == source
+    assert isort.code(result, float_to_top=float_to_top) == result
+
+
+def test_closing_split_floats_imports_around_code_issue_2680() -> None:
+    source = """before = True
+import sys
+
+from collections import (
+    zeta,
+    Alpha,
+)  # isort: split
+
+after = True
+import os
+"""
+    expected = """import sys
+
+before = True
+
+from collections import (
+    zeta,
+    Alpha,
+)  # isort: split
+import os
+
+after = True
+"""
+
+    result = isort.code(source, float_to_top=True)
+    assert result == expected
+    assert isort.code(result, float_to_top=True) == result
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "import sys\nimport os; \\\n    from pathlib import Path\n",
+            "import sys\n\nimport os; \\\n    from pathlib import Path\n",
+        ),
+        (
+            'from os import (  # isort: split\n    path,\n); text = """\n'
+            'from collections import (\n"""\n',
+            'from os import (  # isort: split\n    path,\n); text = """\n'
+            'from collections import (\n"""\n',
+        ),
+        ('import os; text = "("  # isort: split\n', 'import os; text = "("  # isort: split\n'),
+        (
+            'from os import (\n    path,\n); text = "("  # isort: split\n',
+            'from os import (\n    path,\n); text = "("  # isort: split\n',
+        ),
+    ],
+)
+def test_split_review_controls_issue_2680(float_to_top: bool, source: str, expected: str) -> None:
+    result = isort.code(source, float_to_top=float_to_top)
+    assert result == expected
+    assert isort.code(result, float_to_top=float_to_top) == result
+
+
 def test_isort_doesnt_float_to_top_correctly_when_imports_not_at_top_issue_1382() -> None:
     """isort should float existing imports to the top, if they are currently below the top.
     See: https://github.com/PyCQA/isort/issues/1382
