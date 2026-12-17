@@ -9,7 +9,7 @@ from . import _parse_utils, parse, sorting, wrap, wrap_modes
 from .comments import add_to_line as with_comments
 from .identify import STATEMENT_DECLARATIONS
 from .place import module_with_reason
-from .settings import DEFAULT_CONFIG, Config
+from .settings import DEFAULT_CONFIG, Config, format_section_comment
 
 _WRAP_CHARS_TRANSLATION = str.maketrans("", "", "(),\\")
 
@@ -92,7 +92,7 @@ def sorted_imports(
             if section_title and section_title not in seen_headings:
                 if config.dedup_headings:
                     seen_headings.add(section_title)
-                section_comment = f"# {section_title}"
+                section_comment = format_section_comment(config.comment_prefix, section_title)
                 if section_comment not in parsed.lines_without_imports[0:1]:  # pragma: no branch
                     section_output.insert(0, section_comment)
 
@@ -100,7 +100,7 @@ def sorted_imports(
             if section_footer and section_footer not in seen_headings:
                 if config.dedup_headings:
                     seen_headings.add(section_footer)
-                section_comment_end = f"# {section_footer}"
+                section_comment_end = format_section_comment(config.comment_prefix, section_footer)
                 if (
                     section_comment_end not in parsed.lines_without_imports[-1:]
                 ):  # pragma: no branch
@@ -232,6 +232,13 @@ def _build_import_group(
     """Build the sorted import lines for one group (eager or lazy) within a section."""
     straight_key: Literal["lazy_straight", "straight"] = "lazy_straight" if is_lazy else "straight"
     from_key: Literal["lazy_from", "from"] = "lazy_from" if is_lazy else "from"
+    if is_lazy:
+        # Lazy imports are written with their own aliases, comments and trailing commas.
+        parsed = parsed._replace(
+            as_map=parsed.lazy_as_map,
+            categorized_comments=parsed.lazy_categorized_comments,
+            trailing_commas=parsed.lazy_trailing_commas,
+        )
 
     straight_modules: Iterable[str] = parsed.imports[section][straight_key]
     if not config.only_sections:
@@ -395,6 +402,17 @@ def _build_as_imports(
                 removed=config.ignore_comments,
                 comment_prefix=config.comment_prefix,
             )
+            if len(lines) == 1 and len(lines[0] + opening_comment) > config.line_length:
+                # The import only fits without its comment: wrap it with room for the comment.
+                lines = wrap.line(
+                    lines[0],
+                    line_separator,
+                    Config(
+                        config=config,
+                        line_length=max(config.line_length - len(opening_comment), 0),
+                        wrap_length=max(config.wrap_length - len(opening_comment), 0),
+                    ),
+                ).split(line_separator)
             if opening_comment:
                 lines[0] += opening_comment
             output.append(line_separator.join(lines))

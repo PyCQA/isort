@@ -68,8 +68,9 @@ def skip_line(line: str, in_quote: str, needs_import: bool = True) -> SkipLineRe
                 break
             char_index += 1
 
-    if ";" in line.split("#", maxsplit=1)[0] and needs_import:
-        for part in (part.strip() for part in line.split(";")):
+    code = line.split("#", maxsplit=1)[0]
+    if ";" in code and needs_import:
+        for part in (part.strip() for part in code.split(";")):
             if (
                 part
                 and not part.startswith("from ")
@@ -91,6 +92,14 @@ class ImportContinuationResult(NamedTuple):
     extra_lines: list[ExtraLine]
 
 
+def closes_parenthesized_import(line: str) -> bool:
+    """Return whether a line closes a parenthesised import statement."""
+    before_semicolon, _, after_semicolon = line.split("#", maxsplit=1)[0].partition(";")
+    return before_semicolon.rstrip().endswith(")") and after_semicolon.count(
+        "("
+    ) <= after_semicolon.count(")")
+
+
 def collect_import_continuation(
     line: str,
     import_string: str,
@@ -105,7 +114,7 @@ def collect_import_continuation(
     extra_lines: list[ExtraLine] = []
 
     if "(" in line.split("#", 1)[0]:
-        while not line.split("#", maxsplit=1)[0].strip().endswith(")"):
+        while not closes_parenthesized_import(line):
             try:
                 line, comment = get_next_line()
             except StopIteration:
@@ -125,7 +134,7 @@ def collect_import_continuation(
                 extra_lines.append(ExtraLine(line=line, comment=comment))
                 import_string += line_separator + line
 
-                while not line.split("#")[0].strip().endswith(")"):
+                while not closes_parenthesized_import(line):
                     try:
                         line, comment = get_next_line()
                     except StopIteration:
@@ -188,3 +197,29 @@ def import_type(line: str, config: Config) -> _ImportType | None:
     if line.startswith("lazy from "):
         return _ImportType.LAZY_FROM
     return None
+
+
+def split_semicolon_statements(line: str, config: Config) -> list[str]:
+    """Split a line on semicolons, keeping a trailing comment attached to its code.
+
+    A trailing directive that makes the whole line unparsable ('isort: skip' and,
+    when 'honor_noqa' is set, 'noqa') keeps the line as one statement, so callers
+    can preserve it byte-identically instead of reporting its imports.
+    """
+    code, *end_of_line_comment = line.split("#", 1)
+    if ";" not in code or code[0].isspace():
+        return [line]
+
+    statements = [part.strip() for part in code.split(";")]
+    if not statements[-1] and len(statements) > 1:
+        statements.pop()
+
+    if end_of_line_comment and import_type(f"{code}#{end_of_line_comment[0]}", config) is None:
+        return [f"{code}#{end_of_line_comment[0]}"]
+
+    separator = code[len(code.rstrip()) :]
+    if separator:
+        statements[-1] = f"{statements[-1]}{separator}"
+    if end_of_line_comment:
+        statements[-1] = f"{statements[-1]}#{end_of_line_comment[0]}"
+    return statements
