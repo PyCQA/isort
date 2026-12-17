@@ -74,6 +74,8 @@ class _FloatToTopResult(NamedTuple):
     made_changes: bool
 
 
+# Ignore DeepSource cyclomatic complexity check for this function.
+# skipcq: PY-R1000
 def _float_to_top(
     input_stream: TextIO,
     add_imports: list[str],
