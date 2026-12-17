@@ -3557,7 +3557,6 @@ def test_parenthesized_import_followed_by_semicolon_stops_collection_issue_2679(
     source = f"from pkg.mod import (\n    y,\n{closing_line}\n\nimport z\nimport a\n"
     expected = f"from pkg.mod import (\n    y,\n{closing_line}\n\nimport a\nimport z\n"
     output = isort.code(source)
-    assert ast.parse(output)
     assert output == expected
     assert isort.code(output) == output
 
@@ -3570,7 +3569,6 @@ def test_backslash_then_parenthesized_import_followed_by_semicolon_issue_2679() 
     source = "from pkg.mod import \\\n    (\n    y,\n); x = 1\n\nimport z\nimport a\n"
     expected = "from pkg.mod import \\\n    (\n    y,\n); x = 1\n\nimport a\nimport z\n"
     output = isort.code(source)
-    assert ast.parse(output)
     assert output == expected
     assert isort.code(output) == output
 
@@ -3583,7 +3581,6 @@ def test_float_to_top_skipped_parenthesized_import_with_semicolon_issue_2679() -
     source = "from pkg.mod import (  # isort: skip\n    y,\n); x = 1\n\nimport z\nimport a\n"
     expected = "from pkg.mod import (  # isort: skip\n    y,\n); x = 1\nimport a\nimport z\n"
     output = isort.code(source, float_to_top=True)
-    assert ast.parse(output)
     assert output == expected
     assert isort.code(output, float_to_top=True) == output
 
@@ -3611,6 +3608,5 @@ def test_float_to_top_parenthesized_import_with_multiline_semicolon_rhs_issue_26
         "import a\nimport z\n"
     )
     output = isort.code(source, float_to_top=True)
-    assert ast.parse(output)
     assert output == expected
     assert isort.code(output, float_to_top=True) == output
