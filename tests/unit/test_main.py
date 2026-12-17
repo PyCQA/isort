@@ -243,6 +243,52 @@ def test_resolve_all_configs_applies_command_line_options(tmp_path: Path) -> Non
     assert file_c.read_text() == "import sys\nfrom os import path\nfrom os import sep\n"
 
 
+def test_resolve_all_configs_uses_config_directory_for_src_paths(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Nearest-config resolution must root src_paths at the config file directory.
+
+    Without that, packages next to a nested pyproject.toml are treated as third-party
+    even when --resolve-all-configs selects that config (#1907, #2200).
+    """
+    other = tmp_path / "apps" / "a"
+    project = tmp_path / "apps" / "b"
+    other.mkdir(parents=True)
+    (project / "sdk").mkdir(parents=True)
+    (project / "src").mkdir(parents=True)
+    (project / "sdk" / "__init__.py").write_text("", encoding="utf-8")
+    (project / "src" / "__init__.py").write_text("", encoding="utf-8")
+    (project / "src" / "config.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (other / "other.py").write_text("import os\n", encoding="utf-8")
+    (project / "pyproject.toml").write_text(
+        '[tool.isort]\nprofile = "black"\nknown_first_party = ["sdk"]\n',
+        encoding="utf-8",
+    )
+    main_py = project / "main.py"
+    # Already black-profile sorted so --check-only only exercises placement.
+    main_py.write_text(
+        "import os\n\nimport starlette\n\nfrom sdk import x\nfrom src.config import y\n",
+        encoding="utf-8",
+    )
+
+    main.main(
+        [
+            str(other / "other.py"),
+            str(main_py),
+            "--resolve-all-configs",
+            "--config-root",
+            str(tmp_path),
+            "--verbose",
+            "--check-only",
+        ]
+    )
+    out, _ = capsys.readouterr()
+    assert "from-type place_module for sdk returned FIRSTPARTY" in out
+    assert "from-type place_module for src.config returned FIRSTPARTY" in out
+    assert "from-type place_module for sdk returned THIRDPARTY" not in out
+    assert "from-type place_module for src.config returned THIRDPARTY" not in out
+
+
 def test_main(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     base_args = [
         "--sp",
