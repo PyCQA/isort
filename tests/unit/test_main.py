@@ -289,6 +289,48 @@ def test_resolve_all_configs_uses_config_directory_for_src_paths(
     assert "from-type place_module for src.config returned THIRDPARTY" not in out
 
 
+def test_resolve_all_configs_absolutizes_relative_config_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Relative --config-root must not double directory-style known_* paths.
+
+    find_all_configs used to store relative dirpaths. Config loading already
+    prefixes known_* directories with the config folder, so _parse_known_pattern
+    then joined directory again and raised FileNotFoundError. Relative directory
+    also broke skip_glob matching against absolute file paths.
+    """
+    from isort.settings import Config, find_all_configs
+
+    project = tmp_path / "project"
+    (project / "plugins" / "pkg").mkdir(parents=True)
+    (project / "plugins" / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+    (project / "generated").mkdir()
+    generated = project / "generated" / "x.py"
+    generated.write_text("import os\n", encoding="utf-8")
+    (project / "pyproject.toml").write_text(
+        "\n".join(
+            [
+                "[tool.isort]",
+                'sections = ["FUTURE", "STDLIB", "THIRDPARTY", "PLUGINS", "FIRSTPARTY", "LOCALFOLDER"]',
+                'known_plugins = ["plugins/"]',
+                'skip_glob = ["generated*"]',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    main_py = project / "main.py"
+    main_py.write_text("import os\n", encoding="utf-8")
+
+    monkeypatch.chdir(tmp_path)
+    _conf_path, conf_data = find_all_configs(".").search(str(main_py))
+    assert os.path.isabs(conf_data["directory"])
+    config = Config(**conf_data)
+    # Directory-style known_plugins expands without FileNotFoundError.
+    assert any("pkg" in pattern.pattern for pattern, _section in config.known_patterns)
+    assert config.is_skipped(generated)
+
+
 def test_main(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     base_args = [
         "--sp",

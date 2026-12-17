@@ -839,6 +839,10 @@ def find_all_configs(path: str, config_overrides: dict[str, Any] | None = None) 
     }
     trie_root = Trie("default", config_overrides)
 
+    # Absolute walk root keeps directory-style known_* entries and skip globs
+    # from doubling or mismatching when --config-root is relative (e.g. ".").
+    path = os.path.abspath(path)
+
     for dirpath, _, _ in os.walk(path):
         for config_file_name in CONFIG_SOURCES:
             potential_config_file = os.path.join(dirpath, config_file_name)
