@@ -35,9 +35,7 @@ include = [
 ]
 requires-python = ">=3.11.0"
 
-dependencies = [
-    "mypy-extensions>=1.1.0",
-]
+dependencies = []
 
 [project.urls]
 Homepage = "https://isort.readthedocs.io/"
@@ -95,7 +93,7 @@ build-backend = "hatchling.build"
 enable-by-default = false
 dependencies = [
     "hatch-mypyc",
-    "mypy",
+    "mypy>=2.5.0",
     "types-colorama>=0.4.2",
 ]
 exclude = [

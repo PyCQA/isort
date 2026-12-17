@@ -1046,9 +1046,6 @@ wheels = [
 [[package]]
 name = "isort"
 source = { editable = "." }
-dependencies = [
-    { name = "mypy-extensions" },
-]
 
 [package.optional-dependencies]
 colors = [
@@ -1090,10 +1087,7 @@ docs = [
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "colorama", marker = "extra == 'colors'" },
-    { name = "mypy-extensions", specifier = ">=1.1.0" },
-]
+requires-dist = [{ name = "colorama", marker = "extra == 'colors'" }]
 provides-extras = ["colors"]
 
 [package.metadata.requires-dev]
