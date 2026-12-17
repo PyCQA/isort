@@ -10,7 +10,7 @@ from isort.exceptions import (
 from isort.parse import _infer_line_separator
 from isort.settings import DEFAULT_CONFIG, Config
 
-type_mapping: dict[str, tuple[type, Callable[[Any, Config, int, bool, str], str]]] = {}
+type_mapping: dict[str, tuple[type, Callable[[Any, Config, int, bool, str, int], str]]] = {}
 
 
 def assignments(code: str) -> str:
@@ -64,6 +64,12 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
         literal_bytes[:value_end].decode("utf-8")
     )
 
+    # The text after the literal (a trailing comment and the line ending) stays on the same line as the sorted
+    # value, so it counts toward the line length when deciding the single-line layout: a value that only fits
+    # without its comment would otherwise come out one line longer than line_length.
+    trailing = literal_bytes[value_end:].decode("utf-8")
+    suffix_length = len(trailing.rstrip("\r\n"))
+
     expected_type, sort_function = type_mapping[sort_type]
     if type(value) is not expected_type:
         raise LiteralSortTypeMismatch(type(value), expected_type)
@@ -72,7 +78,7 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
 
     prefix_length = len(f"{variable_name} {operator} ")
     variable_value = sort_function(
-        value, config, prefix_length, preserve_trailing_comma, line_separator
+        value, config, prefix_length, preserve_trailing_comma, line_separator, suffix_length
     )
     sorted_value_code = f"{variable_name} {operator} {variable_value}"
     if config.formatting_function:
@@ -87,13 +93,14 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
 def register_type(
     name: str, kind: type
 ) -> Callable[
-    [Callable[[Any, Config, int, bool, str], str]], Callable[[Any, Config, int, bool, str], str]
+    [Callable[[Any, Config, int, bool, str, int], str]],
+    Callable[[Any, Config, int, bool, str, int], str],
 ]:
     """Registers a new literal sort type."""
 
     def wrap(
-        function: Callable[[Any, Config, int, bool, str], str],
-    ) -> Callable[[Any, Config, int, bool, str], str]:
+        function: Callable[[Any, Config, int, bool, str, int], str],
+    ) -> Callable[[Any, Config, int, bool, str, int], str]:
         type_mapping[name] = (kind, function)
         return function
 
@@ -146,19 +153,24 @@ def _format_collection(
     preserve_trailing_comma: bool,
     line_separator: str,
     single_element_comma: bool = False,
+    suffix_length: int = 0,
 ) -> str:
     """Render already-rendered, sorted ``elements`` as ``open ... close`` honoring the
     config: a single line when it fits within ``line_length`` (accounting for the
-    ``prefix_length`` of the ``<name> = `` prefix), otherwise a vertical-hanging-indent
-    block. ``single_element_comma`` forces the mandatory trailing comma that a
-    one-element tuple needs to stay a tuple.
+    ``prefix_length`` of the ``<name> = `` prefix and the ``suffix_length`` of the text
+    that follows the literal on the same line, such as a trailing comment), otherwise
+    a vertical-hanging-indent block. ``single_element_comma`` forces the mandatory
+    trailing comma that a one-element tuple needs to stay a tuple.
     """
     only_element_needs_comma = single_element_comma and len(elements) == 1
     inner = ", ".join(elements)
     if only_element_needs_comma:
         inner += ","
     single_line = f"{open_bracket}{inner}{close_bracket}"
-    if not preserve_trailing_comma and prefix_length + len(single_line) <= config.line_length:
+    if (
+        not preserve_trailing_comma
+        and prefix_length + len(single_line) + suffix_length <= config.line_length
+    ):
         return single_line
 
     indent = config.indent
@@ -178,13 +190,21 @@ def _dict(
     prefix_length: int,
     preserve_trailing_comma: bool,
     line_separator: str,
+    suffix_length: int = 0,
 ) -> str:
     items = [
         f"{_repr_element(key)}: {_repr_element(item)}"
         for key, item in sorted(value.items(), key=lambda item: item[1])
     ]
     return _format_collection(
-        items, "{", "}", config, prefix_length, preserve_trailing_comma, line_separator
+        items,
+        "{",
+        "}",
+        config,
+        prefix_length,
+        preserve_trailing_comma,
+        line_separator,
+        suffix_length=suffix_length,
     )
 
 
@@ -195,10 +215,18 @@ def _list(
     prefix_length: int,
     preserve_trailing_comma: bool,
     line_separator: str,
+    suffix_length: int = 0,
 ) -> str:
     elements = [_repr_element(item) for item in sorted(value)]
     return _format_collection(
-        elements, "[", "]", config, prefix_length, preserve_trailing_comma, line_separator
+        elements,
+        "[",
+        "]",
+        config,
+        prefix_length,
+        preserve_trailing_comma,
+        line_separator,
+        suffix_length=suffix_length,
     )
 
 
@@ -209,10 +237,18 @@ def _unique_list(
     prefix_length: int,
     preserve_trailing_comma: bool,
     line_separator: str,
+    suffix_length: int = 0,
 ) -> str:
     elements = [_repr_element(item) for item in sorted(set(value))]
     return _format_collection(
-        elements, "[", "]", config, prefix_length, preserve_trailing_comma, line_separator
+        elements,
+        "[",
+        "]",
+        config,
+        prefix_length,
+        preserve_trailing_comma,
+        line_separator,
+        suffix_length=suffix_length,
     )
 
 
@@ -223,10 +259,18 @@ def _set(
     prefix_length: int,
     preserve_trailing_comma: bool,
     line_separator: str,
+    suffix_length: int = 0,
 ) -> str:
     elements = [_repr_element(item) for item in sorted(value)]
     return _format_collection(
-        elements, "{", "}", config, prefix_length, preserve_trailing_comma, line_separator
+        elements,
+        "{",
+        "}",
+        config,
+        prefix_length,
+        preserve_trailing_comma,
+        line_separator,
+        suffix_length=suffix_length,
     )
 
 
@@ -237,6 +281,7 @@ def _tuple(
     prefix_length: int,
     preserve_trailing_comma: bool,
     line_separator: str,
+    suffix_length: int = 0,
 ) -> str:
     elements = [_repr_element(item) for item in sorted(value)]
     return _format_collection(
@@ -248,6 +293,7 @@ def _tuple(
         preserve_trailing_comma,
         line_separator,
         single_element_comma=True,
+        suffix_length=suffix_length,
     )
 
 
@@ -258,6 +304,7 @@ def _unique_tuple(
     prefix_length: int,
     preserve_trailing_comma: bool,
     line_separator: str,
+    suffix_length: int = 0,
 ) -> str:
     elements = [_repr_element(item) for item in sorted(set(value))]
     return _format_collection(
@@ -269,4 +316,5 @@ def _unique_tuple(
         preserve_trailing_comma,
         line_separator,
         single_element_comma=True,
+        suffix_length=suffix_length,
     )
