@@ -313,11 +313,11 @@ def process(
                     not_imports = True
                 elif (
                     config.sort_reexports
-                    and stripped_line.startswith("__all__")
+                    and (reexport_value := isort.literal.reexport_assignment_value(stripped_line))
+                    is not None
                     and not _has_skip_comment(stripped_line)
                 ):
-                    _, rhs = stripped_line.split("=", 1)
-                    code_sorting = LITERAL_TYPE_MAPPING.get(rhs.lstrip()[0], "tuple")
+                    code_sorting = LITERAL_TYPE_MAPPING.get(reexport_value[0], "tuple")
                     code_sorting_indent = line[: -len(line.lstrip())]
                     not_imports = True
                     code_sorting_section += line

@@ -5945,6 +5945,36 @@ def test_reexport_augmented_assignment() -> None:
     assert isort.code(test_input, config=Config(sort_reexports=True)) == expd_output
 
 
+@pytest.mark.parametrize("annotation", ['"#"', 'Literal["="]', "Annotated[list[str], tag(x=1)]"])
+def test_reexport_annotated_assignment(annotation: str) -> None:
+    test_input = f"__all__: {annotation} = ['foo', 'bar']\n"
+    expected = f'__all__: {annotation} = ["bar", "foo"]\n'
+    assert isort.code(test_input, sort_reexports=True) == expected
+
+
+def test_reexport_annotated_multiline_assignment() -> None:
+    test_input = '__all__: Literal["="] = [\n    "b",\n    "a",\n]  # x = y\n'
+    expected = '__all__: Literal["="] = ["a", "b"]  # x = y\n'
+    assert isort.code(test_input, sort_reexports=True) == expected
+
+
+@pytest.mark.parametrize(
+    "following_line",
+    [
+        '__all__.append("baz")',
+        '__all__.append("pkg=tools")',
+        "__all__extra = ['foo', 'bar']",
+        "__all__[0] = ['foo', 'bar']",
+        "__all__ == ['foo', 'bar']",
+        "__all__: list[str]  # example = value",
+    ],
+)
+def test_reexport_leaves_non_assignments_unchanged(following_line: str) -> None:
+    test_input = f"__all__ = ['foo', 'bar']\n\n{following_line}\n"
+    expected = f'__all__ = ["bar", "foo"]\n\n{following_line}\n'
+    assert isort.code(test_input, sort_reexports=True) == expected
+
+
 def test_isort_list_keeps_trailing_comment_with_equals() -> None:
     test_input = """# isort: list
 __all__ = ['foo', 'bar']  # note: key = value

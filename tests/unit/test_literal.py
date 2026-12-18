@@ -39,6 +39,17 @@ def test_augmented_assignment_keeps_its_operator() -> None:
     assert isort.literal.assignment("x |= {'b', 'a'}", "set", "py") == 'x |= {"a", "b"}'
 
 
+def test_assignment_with_multiline_annotation() -> None:
+    target = 'x: Literal[\n    "=",\n]'
+    code = f'{target} = ["b", "a"]'
+    assert isort.literal.assignment(code, "list", "py") == f'{target} = ["a", "b"]'
+
+
+def test_incomplete_annotation_is_not_an_assignment() -> None:
+    with pytest.raises(exceptions.AssignmentsFormatMismatch):
+        isort.literal.assignment('x: Literal["="', "list", "py")
+
+
 def test_list_preserves_bracket_type_tuple() -> None:
     assert isort.literal.assignment("x = ('b', 'a')", "tuple", "py") == 'x = ("a", "b")'
 
