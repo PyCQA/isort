@@ -1,4 +1,5 @@
 import ast
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -118,7 +119,8 @@ def _black_quote(value: str) -> str:
     only when it avoids escaping. Values with backslashes or control characters defer
     to repr() so requoting can never produce invalid source.
     """
-    if any(char in value for char in ("\\", "\n", "\r", "\t")):
+    # A raw NUL breaks parsing, and lone surrogates cannot be encoded as UTF-8.
+    if re.search(r"[\\\x00\n\r\t\ud800-\udfff]", value):
         # deliberate: repr() sacrifices black-quote-normalization here to guarantee valid source
         return repr(value)
     if '"' in value and "'" not in value:

@@ -87,6 +87,12 @@ def test_quote_fallback_for_embedded_quote() -> None:
     assert isort.literal.assignment("x = ['a\"b']", "list", "py") == "x = ['a\"b']"
 
 
+@pytest.mark.parametrize("value", ["a\x00b", "a\ud800b"])
+def test_sorted_list_keeps_non_printable_characters_escaped(value: str) -> None:
+    code = f"# isort: list\nitems = ['z', {value!r}]\n"
+    assert isort.code(code) == f'# isort: list\nitems = [{value!r}, "z"]\n'
+
+
 def test_black_quote_prefers_double_quotes() -> None:
     assert isort.literal._black_quote("foo") == '"foo"'
 
