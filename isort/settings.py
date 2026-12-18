@@ -13,13 +13,12 @@ import sys
 import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
 from importlib.metadata import EntryPoints
 from pathlib import Path
 from re import Pattern
 from typing import Any
 from warnings import warn
-
-from mypy_extensions import mypyc_attr
 
 from . import stdlibs
 from .exceptions import (
@@ -126,8 +125,6 @@ _STR_BOOLEAN_MAPPING = {
 }
 
 
-# TODO: Make this work as native class, see https://github.com/PyCQA/isort/issues/2629
-@mypyc_attr(native_class=False)
 @dataclass(frozen=True)
 class _Config:
     """Defines the data schema and defaults used for isort configuration.
@@ -280,8 +277,6 @@ class _Config:
 _DEFAULT_SETTINGS = {**asdict(_Config()), "source": "defaults"}
 
 
-# TODO: Make this work as native class, see https://github.com/PyCQA/isort/issues/2629
-@mypyc_attr(native_class=False)
 class Config(_Config):
     def __init__(
         self,
@@ -636,7 +631,7 @@ class Config(_Config):
         if self._known_patterns is not None:
             return self._known_patterns
 
-        self._known_patterns = []
+        compiled_patterns: list[tuple[Pattern[str], str]] = []
         pattern_sections = [STDLIB] + [section for section in self.sections if section != STDLIB]
         for placement in reversed(pattern_sections):
             known_placement = KNOWN_SECTION_MAPPING.get(placement, placement).lower()
@@ -644,16 +639,15 @@ class Config(_Config):
             known_modules = getattr(self, config_key, self.known_other.get(known_placement, ()))
             extra_modules = getattr(self, f"extra_{known_placement}", ())
             all_modules = set(extra_modules).union(known_modules)
-            known_patterns = [
+            expanded_patterns = tuple(
                 pattern
                 for known_pattern in all_modules
                 for pattern in self._parse_known_pattern(known_pattern)
-            ]
-            for known_pattern in known_patterns:
-                regexp = _known_pattern_to_regex(known_pattern)
-                self._known_patterns.append((re.compile(regexp), placement))
+            )
+            compiled_patterns.extend(_compile_known_patterns(expanded_patterns, placement))
 
-        return self._known_patterns
+        self._known_patterns = compiled_patterns
+        return compiled_patterns
 
     @property
     def section_comments(self) -> tuple[str, ...]:
@@ -733,7 +727,8 @@ class Config(_Config):
 
     def _parse_known_pattern(self, pattern: str) -> list[str]:
         """Expand pattern if identified as a directory and return found sub packages"""
-        if pattern.endswith(os.path.sep):
+        pattern = _as_posix_directory(pattern)
+        if pattern.endswith("/"):
             patterns = [
                 filename
                 for filename in os.listdir(os.path.join(self.directory, pattern))
@@ -754,14 +749,30 @@ def _known_pattern_to_regex(known_pattern: str) -> str:
     unbalanced parenthesis raised a bare ``re.PatternError`` (issue #2824).
     """
     parts: list[str] = []
-    for character in known_pattern:
+    index = 0
+    while index < len(known_pattern):
+        character = known_pattern[index]
+        if character == "\\" and index + 1 < len(known_pattern):
+            # A backslash escapes the next character, as in a regex
+            # (``foo\\.bar`` matches ``foo.bar``).
+            parts.append(re.escape(known_pattern[index + 1]))
+            index += 2
+            continue
         if character == "*":
             parts.append(".*")
         elif character == "?":
             parts.append(".?")
         else:
             parts.append(re.escape(character))
+        index += 1
     return "^" + "".join(parts) + "$"
+
+
+@lru_cache(maxsize=128)
+def _compile_known_patterns(
+    patterns: tuple[str, ...], placement: str
+) -> tuple[tuple[Pattern[str], str], ...]:
+    return tuple((re.compile(_known_pattern_to_regex(pattern)), placement) for pattern in patterns)
 
 
 def _get_str_to_type_converter(setting_name: str) -> Callable[[object], object]:
@@ -778,14 +789,30 @@ def _as_list(value: object) -> list[str]:
     return filtered
 
 
+def _as_posix_path(path: str) -> str:
+    """Use "/" as the separator, so that paths are handled the same on every platform."""
+    return path.replace(os.path.sep, "/")
+
+
+def _as_posix_directory(value: str) -> str:
+    """Use "/" as the separator in a known_* entry that names a directory (ends with a separator).
+
+    Other entries are module patterns, where a backslash escapes a regex character
+    (`foo\\.bar`), so they are left as they are.
+    """
+    if value.endswith(("/", os.path.sep)):
+        return _as_posix_path(value)
+    return value
+
+
 def _abspaths(cwd: str, values: Iterable[str]) -> set[str]:
     paths = {
         (
-            os.path.join(cwd, value)
-            if not value.startswith(os.path.sep) and value.endswith(os.path.sep)
+            _as_posix_path(os.path.join(cwd, value))
+            if not value.startswith("/") and value.endswith("/")
             else value
         )
-        for value in values
+        for value in map(_as_posix_directory, values)
     }
     return paths
 
@@ -826,13 +853,20 @@ def _find_config(path: str) -> tuple[str, dict[str, Any]]:
     return (path, {})
 
 
-def find_all_configs(path: str) -> Trie:
+def find_all_configs(path: str, config_overrides: dict[str, Any] | None = None) -> Trie:
     """
     Looks for config files in the path provided and in all of its sub-directories.
     Parses and stores any config file encountered in a trie and returns the root of
-    the trie
+    the trie. Any config_overrides take precedence over the settings of every config file.
+    The settings_path and settings_file overrides are ignored, so that each file keeps the
+    config file found nearest to it.
     """
-    trie_root = Trie("default", {})
+    config_overrides = {
+        key: value
+        for key, value in (config_overrides or {}).items()
+        if key not in ("settings_path", "settings_file")
+    }
+    trie_root = Trie("default", config_overrides)
 
     for dirpath, _, _ in os.walk(path):
         for config_file_name in CONFIG_SOURCES:
@@ -851,10 +885,18 @@ def find_all_configs(path: str) -> Trie:
                     config_data = {}
 
                 if config_data:
-                    trie_root.insert(potential_config_file, config_data)
+                    trie_root.insert(potential_config_file, {**config_data, **config_overrides})
                     break
 
     return trie_root
+
+
+def _editorconfig_tab_indent(indent_size: str, tab_width: str) -> str:
+    if not indent_size.isdigit() or int(indent_size) == 0:
+        return "\t"
+    size = int(indent_size)
+    width = int(tab_width) if tab_width.isdigit() and int(tab_width) else size
+    return "\t" * (size // width) + " " * (size % width)
 
 
 def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, object]:
@@ -903,14 +945,15 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
         if file_path.endswith(".editorconfig"):
             indent_style = str(settings.pop("indent_style", "")).strip()
             indent_size = str(settings.pop("indent_size", "")).strip()
+            tab_width = str(settings.pop("tab_width", "")).strip()
             if indent_size == "tab":
-                indent_size = str(settings.pop("tab_width", "")).strip()
+                indent_size = tab_width
 
             if indent_style == "space":
                 settings["indent"] = " " * ((indent_size and int(indent_size)) or 4)
 
             elif indent_style == "tab":
-                settings["indent"] = "\t" * ((indent_size and int(indent_size)) or 1)
+                settings["indent"] = _editorconfig_tab_indent(indent_size, tab_width)
 
             max_line_length = str(settings.pop("max_line_length", "")).strip()
             if max_line_length and (max_line_length == "off" or max_line_length.isdigit()):
