@@ -16,7 +16,7 @@ type_mapping: dict[str, tuple[type, Callable[[Any, Config, int, bool, str], str]
 _ASSIGNMENT_OPERATORS = frozenset("= += -= *= /= //= %= **= @= &= |= ^= <<= >>=".split())
 
 
-def split_assignment(code: str) -> tuple[str, str, str] | None:
+def _split_assignment(code: str) -> tuple[str, str, str] | None:
     """Split at the top-level assignment operator, even if the value is incomplete."""
     depth = 0
     try:
@@ -36,6 +36,35 @@ def split_assignment(code: str) -> tuple[str, str, str] | None:
     except (tokenize.TokenError, IndentationError):
         return None
     return None
+
+
+def reexport_assignment_value(line: str) -> str | None:
+    """Return the start of the value for a direct assignment to ``__all__``."""
+    if not line.startswith("__all__"):
+        return None
+
+    parts = _split_assignment(line)
+    if parts is None:
+        return None
+    target, operator, value = parts
+    if not value:
+        return None
+
+    # The real value can continue on later lines, so parse only the target.
+    try:
+        statements = ast.parse(f"{target}{operator}None").body
+    except SyntaxError:
+        return None
+
+    match statements:
+        case [
+            ast.Assign(targets=[ast.Name(id="__all__")])
+            | ast.AnnAssign(target=ast.Name(id="__all__"), value=ast.Constant(value=None))
+            | ast.AugAssign(target=ast.Name(id="__all__"))
+        ]:
+            return value
+        case _:
+            return None
 
 
 def assignments(code: str) -> str:
@@ -65,7 +94,7 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
             f"Defined sort types are {', '.join(type_mapping.keys())}."
         )
 
-    parts = split_assignment(code)
+    parts = _split_assignment(code)
     if parts is None:
         raise AssignmentsFormatMismatch(code)
     variable_name, operator, literal = parts
