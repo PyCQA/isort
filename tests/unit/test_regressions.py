@@ -3466,6 +3466,36 @@ def test_isort_assignments_in_an_indented_block_keeps_its_indentation() -> None:
     assert isort.code(test_input) == "class C:\n    # isort: assignments\n    a = 2\n    b = 1\n"
 
 
+def test_sorting_an_empty_set_preserves_its_type() -> None:
+    code = "# isort: set\nvalues = set()\n"
+    assert isort.code(code) == code
+
+
+@pytest.mark.parametrize("include_trailing_comma", [False, True])
+@pytest.mark.parametrize(
+    ("sort_type", "literal"),
+    [
+        ("list", "[]"),
+        ("unique-list", "[]"),
+        ("tuple", "()"),
+        ("unique-tuple", "()"),
+        ("dict", "{}"),
+        ("set", "set()"),
+    ],
+)
+def test_empty_collections_do_not_wrap(
+    sort_type: str, literal: str, include_trailing_comma: bool
+) -> None:
+    code = f"# isort: {sort_type}\nvalues = {literal}\n"
+    assert isort.code(code, line_length=10, include_trailing_comma=include_trailing_comma) == code
+
+
+def test_empty_reexports_do_not_get_a_lone_comma() -> None:
+    code = "__all__ = []\n"
+    result = isort.code(code, sort_reexports=True, line_length=10, include_trailing_comma=True)
+    assert result == code
+
+
 def test_a_bare_hash_survives_a_wrapped_import_line() -> None:
     """An empty comment was treated as no comment, so the '#' was dropped."""
     code = "from sys import super_long_name  #\n"
