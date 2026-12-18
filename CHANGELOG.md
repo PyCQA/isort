@@ -12,7 +12,7 @@ on [Github](https://github.com/PyCQA/isort/releases).
 ### Unreleased
 
    - **Potential breaking change:** with `--resolve-all-configs`, `src_paths` now resolves from the folder of each file's config file instead of the current working directory, as it does without the flag. Local packages next to a nested config are no longer sorted as third party (#2045, #2200).
-
+   - Fix `force_sort_within_sections` not sorting lazy imports by module name (#2811)
    - **Potential breaking change:** Path discovery in Git repositories no longer follows symlinks to targets outside the containing repository, including explicit CLI paths and `find_imports_in_paths` calls (#1788). Internal links and discovery outside Git repositories retain their existing behavior. Direct `sort_file` calls are unchanged.
 
 ### 9.0.0 August 26 2026

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from isort import files
+from isort._version import _IS_COMPILED
 from isort.main import main
 from isort.settings import DEFAULT_CONFIG, Config
 
@@ -199,6 +200,7 @@ def test_external_symlink_check_ignores_unrelated_git_root(
     assert not files._is_external_git_symlink(source)
 
 
+@pytest.mark.skipif(reason="Can't use these mocks in mypyc-compiled code.", condition=_IS_COMPILED)
 @pytest.mark.parametrize("error", [OSError, RuntimeError])
 def test_prune_directories_records_resolution_errors_and_continues(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[Exception]

@@ -15,11 +15,13 @@ class NormalizeLineResult(NamedTuple):
 
 def normalize_line(raw_line: str) -> NormalizeLineResult:
     """Normalizes import related statements in the provided line."""
-    line = re.sub(r"from(\.+)cimport ", r"from \g<1> cimport ", raw_line)
-    line = re.sub(r"from(\.+)import ", r"from \g<1> import ", line)
-    line = line.replace("import*", "import *")
-    line = re.sub(r" (\.+)import ", r" \g<1> import ", line)
-    line = re.sub(r" (\.+)cimport ", r" \g<1> cimport ", line)
+    line = raw_line.replace("import*", "import *")
+    # Each regular expression below needs a dot, so skip them for a line without one.
+    if "." in line:
+        line = re.sub(r"from(\.+)cimport ", r"from \g<1> cimport ", line)
+        line = re.sub(r"from(\.+)import ", r"from \g<1> import ", line)
+        line = re.sub(r" (\.+)import ", r" \g<1> import ", line)
+        line = re.sub(r" (\.+)cimport ", r" \g<1> cimport ", line)
     line = line.replace("\t", " ")
     return NormalizeLineResult(normalized_line=line, raw_line=raw_line)
 
@@ -92,6 +94,14 @@ class ImportContinuationResult(NamedTuple):
     extra_lines: list[ExtraLine]
 
 
+def closes_parenthesized_import(line: str) -> bool:
+    """Return whether a line closes a parenthesised import statement."""
+    before_semicolon, _, after_semicolon = line.split("#", maxsplit=1)[0].partition(";")
+    return before_semicolon.rstrip().endswith(")") and after_semicolon.count(
+        "("
+    ) <= after_semicolon.count(")")
+
+
 def collect_import_continuation(
     line: str,
     import_string: str,
@@ -106,7 +116,7 @@ def collect_import_continuation(
     extra_lines: list[ExtraLine] = []
 
     if "(" in line.split("#", 1)[0]:
-        while not line.split("#", maxsplit=1)[0].strip().endswith(")"):
+        while not closes_parenthesized_import(line):
             try:
                 line, comment = get_next_line()
             except StopIteration:
@@ -126,7 +136,7 @@ def collect_import_continuation(
                 extra_lines.append(ExtraLine(line=line, comment=comment))
                 import_string += line_separator + line
 
-                while not line.split("#")[0].strip().endswith(")"):
+                while not closes_parenthesized_import(line):
                     try:
                         line, comment = get_next_line()
                     except StopIteration:
