@@ -346,7 +346,7 @@ def check_file(
             **config_kwargs,
         )
         if show_diff is True:
-            _write_to_stdout(diff.getvalue(), source_file.encoding)
+            _write_diff_to_stdout(diff.getvalue(), source_file.encoding)
         return is_sorted
 
 
@@ -362,9 +362,13 @@ def _write_to_stdout(text: str, encoding: str) -> None:
         return
 
     stdout.flush()
-    # Encoding with "utf-8-sig" would add a BOM to every diff, which breaks applying it.
     # A diff also contains the file path, which the encoding of the file may not support.
-    stdout.buffer.write(text.encode(encoding.removesuffix("-sig"), errors="backslashreplace"))
+    stdout.buffer.write(text.encode(encoding, errors="backslashreplace"))
+
+
+def _write_diff_to_stdout(diff: str, encoding: str) -> None:
+    # Encoding with "utf-8-sig" would add a BOM to every diff, which breaks applying it.
+    _write_to_stdout(diff, encoding.removesuffix("-sig"))
 
 
 @contextlib.contextmanager
@@ -512,7 +516,7 @@ def sort_file(
                     color_output=config.color_output,
                 )
                 if isinstance(show_diff, bool):
-                    _write_to_stdout(diff.getvalue(), source_file.encoding)
+                    _write_diff_to_stdout(diff.getvalue(), source_file.encoding)
                 if show_diff or (
                     ask_to_apply and not ask_whether_to_apply_changes_to_file(str(source_file.path))
                 ):

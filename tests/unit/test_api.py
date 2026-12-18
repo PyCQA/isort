@@ -189,6 +189,27 @@ def test_sort_file_to_redirected_stdout_keeps_file_encoding_and_line_endings(
     assert stdout.getvalue() == expected.encode()
 
 
+def test_sort_file_to_redirected_stdout_keeps_utf_8_bom(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unsorted = tmp_path / "test_bom.py"
+    unsorted.write_bytes(imperfect_content.encode("utf-8-sig"))
+    stdout = _redirect_stdout(monkeypatch)
+    assert api.sort_file(unsorted, write_to_stdout=True)
+    assert stdout.getvalue() == fixed_content.encode("utf-8-sig")
+
+
+@pytest.mark.parametrize("trailing_newline", ["", "\n"])
+def test_sort_file_to_redirected_stdout_sorts_reexports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, trailing_newline: str
+) -> None:
+    unsorted = tmp_path / "test_reexports.py"
+    unsorted.write_bytes(f'import os\n\n__all__ = ["b", "a"]{trailing_newline}'.encode())
+    stdout = _redirect_stdout(monkeypatch)
+    assert api.sort_file(unsorted, write_to_stdout=True, sort_reexports=True)
+    assert stdout.getvalue() == f'import os\n\n__all__ = ["a", "b"]{trailing_newline}'.encode()
+
+
 def test_sorted_imports_multiple_configs() -> None:
     with pytest.raises(ValueError, match="You can either specify custom configuration options"):
         api.sort_code_string("import os", config=Config(line_length=80), line_length=80)
