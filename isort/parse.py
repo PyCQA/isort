@@ -9,6 +9,7 @@ from warnings import warn
 from . import place
 from ._parse_utils import (
     _ImportType,
+    closes_parenthesized_import,
     collect_import_continuation,
     has_semicolon_continuation,
     import_type,
@@ -182,11 +183,11 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         commentless = starting_line.split("#", 1)[0]
                         if (
                             "(" in commentless
-                            and not commentless.rstrip().endswith(")")
+                            and not closes_parenthesized_import(commentless)
                             and import_index < line_count
                         ):
-                            while import_index < line_count and not commentless.rstrip().endswith(
-                                ")"
+                            while import_index < line_count and not closes_parenthesized_import(
+                                commentless
                             ):
                                 commentless = in_lines[import_index].split("#", 1)[0]
                                 import_index += 1
@@ -242,6 +243,13 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
             line, import_string, extra_lines = collect_import_continuation(
                 line, import_string, _get_next_line, line_separator
             )
+            if any(
+                extra_line.comment and "isort: split" in extra_line.comment
+                for extra_line in extra_lines
+            ):
+                out_lines.append(raw_line)
+                out_lines.extend(in_lines[statement_index:index])
+                continue
             for extra_line in extra_lines:
                 raw_lines.append(extra_line.line)
                 # If during parsing of the continuation lines we encounter a comment, we record it.
