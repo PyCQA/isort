@@ -1,3 +1,4 @@
+import re
 import textwrap
 from functools import lru_cache
 from io import StringIO
@@ -13,6 +14,7 @@ from .format import format_natural, remove_whitespace
 from .settings import FILE_SKIP_COMMENTS
 
 CIMPORT_IDENTIFIERS = ("cimport ", "cimport*", "from.cimport")
+_RELATIVE_CIMPORT = re.compile(r"\.cimport[\s*(]")
 _BASE_IMPORT_IDENTIFIERS = ("from ", "from.import", "import ", "import*")
 IMPORT_START_IDENTIFIERS = (
     *_BASE_IMPORT_IDENTIFIERS,
@@ -416,10 +418,9 @@ def process(
                             or " cimport " in import_statement
                             or " cimport*" in import_statement
                             or " cimport(" in import_statement
-                            or (
-                                ".cimport" in import_statement
-                                and "cython.cimports" not in import_statement
-                            )  # Allow pure python imports. See #2062
+                            # `from .cimport a`, but not a module named like
+                            # `.cimport_utils` or `cython.cimports` (#2062)
+                            or _RELATIVE_CIMPORT.search(import_statement) is not None
                         ):
                             cimport_statement = True
 
