@@ -5925,11 +5925,16 @@ def test_reexport_augmented_assignment() -> None:
     assert isort.code(test_input, config=Config(sort_reexports=True)) == expd_output
 
 
-def test_reexport_annotated_assignment() -> None:
-    test_input = """__all__: "#" = ['foo', 'bar']
-"""
-    expected = """__all__: "#" = ["bar", "foo"]
-"""
+@pytest.mark.parametrize("annotation", ['"#"', 'Literal["="]', "Annotated[list[str], tag(x=1)]"])
+def test_reexport_annotated_assignment(annotation: str) -> None:
+    test_input = f"__all__: {annotation} = ['foo', 'bar']\n"
+    expected = f'__all__: {annotation} = ["bar", "foo"]\n'
+    assert isort.code(test_input, sort_reexports=True) == expected
+
+
+def test_reexport_annotated_multiline_assignment() -> None:
+    test_input = '__all__: Literal["="] = [\n    "b",\n    "a",\n]  # x = y\n'
+    expected = '__all__: Literal["="] = ["a", "b"]  # x = y\n'
     assert isort.code(test_input, sort_reexports=True) == expected
 
 

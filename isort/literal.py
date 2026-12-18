@@ -1,5 +1,7 @@
 import ast
+import tokenize
 from collections.abc import Callable
+from io import StringIO
 from typing import Any
 
 from isort.exceptions import (
@@ -11,6 +13,29 @@ from isort.parse import _infer_line_separator
 from isort.settings import DEFAULT_CONFIG, Config
 
 type_mapping: dict[str, tuple[type, Callable[[Any, Config, int, bool, str], str]]] = {}
+_ASSIGNMENT_OPERATORS = frozenset("= += -= *= /= //= %= **= @= &= |= ^= <<= >>=".split())
+
+
+def split_assignment(code: str) -> tuple[str, str, str] | None:
+    """Split at the top-level assignment operator, even if the value is incomplete."""
+    depth = 0
+    try:
+        for token in tokenize.generate_tokens(StringIO(code).readline):
+            if token.type != tokenize.OP:
+                continue
+            if token.string in "([{":
+                depth += 1
+            elif token.string in ")]}":
+                depth -= 1
+            elif depth == 0 and token.string in _ASSIGNMENT_OPERATORS:
+                row, start = token.start
+                if row > 1:
+                    start += sum(len(line) for line in code.splitlines(keepends=True)[: row - 1])
+                end = start + len(token.string)
+                return code[:start].strip(), token.string, code[end:].lstrip()
+    except (tokenize.TokenError, IndentationError):
+        return None
+    return None
 
 
 def assignments(code: str) -> str:
@@ -40,12 +65,10 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
             f"Defined sort types are {', '.join(type_mapping.keys())}."
         )
 
-    target, literal = code.split("=", 1)
-    target = target.strip()
-    # an augmented assignment such as ``__all__ += [...]`` keeps its operator
-    variable_name = target.rstrip("+-*/%@&|^<>").rstrip()
-    operator = target[len(variable_name) :].strip() + "="
-    literal = literal.lstrip()
+    parts = split_assignment(code)
+    if parts is None:
+        raise AssignmentsFormatMismatch(code)
+    variable_name, operator, literal = parts
     try:
         parsed = ast.parse(literal, mode="eval")
         value = ast.literal_eval(parsed.body)

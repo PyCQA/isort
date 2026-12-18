@@ -68,13 +68,16 @@ def _reexport_assignment_value(line: str) -> str | None:
     if not line.startswith("__all__"):
         return None
 
-    target, _, value = line.partition("=")
-    if not value or value.startswith("="):
+    parts = isort.literal.split_assignment(line)
+    if parts is None:
+        return None
+    target, operator, value = parts
+    if not value:
         return None
 
     # The real value can continue on later lines, so parse only the target.
     try:
-        statements = ast.parse(f"{target}=None").body
+        statements = ast.parse(f"{target}{operator}None").body
     except SyntaxError:
         return None
 
@@ -84,7 +87,7 @@ def _reexport_assignment_value(line: str) -> str | None:
             | ast.AnnAssign(target=ast.Name(id="__all__"), value=ast.Constant(value=None))
             | ast.AugAssign(target=ast.Name(id="__all__"))
         ]:
-            return value.lstrip()
+            return value
         case _:
             return None
 
