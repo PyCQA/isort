@@ -182,7 +182,7 @@ def sort_stream(
 
     config = _config(path=file_path, config=config, **config_kwargs)
     content_source = str(file_path or "Passed in content")
-    if not disregard_skip and file_path and config.is_skipped(file_path):
+    if not disregard_skip and file_path and config.is_excluded(file_path):
         raise FileSkipSetting(content_source)
 
     _internal_output = output_stream
