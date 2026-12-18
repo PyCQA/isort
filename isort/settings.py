@@ -740,14 +740,39 @@ class Config(_Config):
         return patterns
 
 
+def _known_pattern_to_regex(known_pattern: str) -> str:
+    """Translate a known-module pattern into an anchored regular expression.
+
+    Only ``*`` and ``?`` act as wildcards; every other character matches itself.
+    Without escaping, characters such as ``.`` or ``(`` kept their regular
+    expression meaning, so dotted patterns over-matched and patterns with an
+    unbalanced parenthesis raised a bare ``re.PatternError`` (issue #2824).
+    """
+    parts: list[str] = []
+    index = 0
+    while index < len(known_pattern):
+        character = known_pattern[index]
+        if character == "\\" and index + 1 < len(known_pattern):
+            # A backslash escapes the next character, as in a regex
+            # (``foo\\.bar`` matches ``foo.bar``).
+            parts.append(re.escape(known_pattern[index + 1]))
+            index += 2
+            continue
+        if character == "*":
+            parts.append(".*")
+        elif character == "?":
+            parts.append(".?")
+        else:
+            parts.append(re.escape(character))
+        index += 1
+    return "^" + "".join(parts) + "$"
+
+
 @lru_cache(maxsize=128)
 def _compile_known_patterns(
     patterns: tuple[str, ...], placement: str
 ) -> tuple[tuple[Pattern[str], str], ...]:
-    return tuple(
-        (re.compile("^" + pattern.replace("*", ".*").replace("?", ".?") + "$"), placement)
-        for pattern in patterns
-    )
+    return tuple((re.compile(_known_pattern_to_regex(pattern)), placement) for pattern in patterns)
 
 
 def _get_str_to_type_converter(setting_name: str) -> Callable[[object], object]:
