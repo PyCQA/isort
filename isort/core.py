@@ -1,3 +1,4 @@
+import re
 import textwrap
 from functools import lru_cache
 from io import StringIO
@@ -61,6 +62,25 @@ def _is_comment_or_string_start(line: str) -> bool:
 def _has_skip_comment(import_statement: str) -> bool:
     """Return whether an import statement carries a per-line ``isort: skip`` directive."""
     return any(comment in import_statement for comment in SKIP_IMPORT_COMMENTS)
+
+
+_LINE_WITH_ENDING = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
+
+
+def _import_statement_complete(lines: list[str]) -> bool:
+    """Return whether collected physical lines form a complete import statement.
+
+    A parenthesized statement spans several physical lines. Comments are stripped
+    per line before checking, since they are not part of the statement itself.
+    Import statements contain no string literals, so ``#`` and parentheses cannot
+    appear inside one. A statement is incomplete while its parentheses are open
+    or while the last line ends in a backslash continuation (outside a comment).
+    """
+    code = "".join(line.split("#", 1)[0] for line in lines)
+    if code.count("(") > code.count(")"):
+        return False
+    last_code = lines[-1].split("#", 1)[0].rstrip("\r\n")
+    return not last_code.endswith("\\")
 
 
 class _FloatToTopResult(NamedTuple):
@@ -492,8 +512,41 @@ def process(
 
             if import_section:
                 if add_imports and (contains_imports or not config.append_only) and not indent:
+                    # A leading per-line ``isort: skip`` import was collected into the
+                    # section before any other import set ``contains_imports`` (the
+                    # section-boundary guard only applies once that is True). Prepending
+                    # the added imports ahead of it would move the sorted block's
+                    # insertion point in front of the skipped line and relocate it below
+                    # the block, violating the directive. Keep leading skipped imports
+                    # first instead. See #1962.
+                    section_lines = _LINE_WITH_ENDING.findall(import_section)
+                    leading_skipped: list[str] = []
+                    while section_lines and _has_skip_comment(section_lines[0]):
+                        leading_skipped.append(section_lines.pop(0))
+                        # A parenthesized or backslash-continued skipped statement
+                        # spans several physical lines; keep them together.
+                        while section_lines and not _import_statement_complete(leading_skipped):
+                            leading_skipped.append(section_lines.pop(0))
+                    prefix = "".join(leading_skipped)
+                    if prefix and not prefix.endswith(("\r", "\n")):
+                        # The file did not end in a newline; the skipped line needs
+                        # one before the added imports follow it.
+                        prefix += line_separator
+                    # ``__future__`` imports must stay ahead of every other statement,
+                    # so they go before the skipped prefix; the rest follow it.
+                    future_imports = [
+                        add_import
+                        for add_import in add_imports
+                        if add_import.lstrip().startswith("from __future__ import")
+                    ]
+                    other_imports = [
+                        add_import for add_import in add_imports if add_import not in future_imports
+                    ]
                     import_section = (
-                        line_separator.join(add_imports) + line_separator + import_section
+                        "".join(f"{add_import}{line_separator}" for add_import in future_imports)
+                        + prefix
+                        + "".join(f"{add_import}{line_separator}" for add_import in other_imports)
+                        + "".join(section_lines)
                     )
                     contains_imports = True
                     add_imports = []
