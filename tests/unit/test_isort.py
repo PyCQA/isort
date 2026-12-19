@@ -2349,6 +2349,32 @@ def test_find_imports_in_code_sees_semicolon_directives() -> None:
     ]
 
 
+def test_find_imports_in_code_multiline_import_trailing_statement() -> None:
+    """Code after the closing paren of a multi-line import is its own statement (#2880)."""
+    source = "from pkg import (\n    item,\n); x = 1\nimport sys\n"
+    assert [str(imp) for imp in isort.find_imports_in_code(source)] == [
+        ":1 from pkg import item",
+        ":4 import sys",
+    ]
+
+    source = "from pkg import (\n    item,\n); import os\n"
+    assert [str(imp) for imp in isort.find_imports_in_code(source)] == [
+        ":1 from pkg import item",
+        ":3 import os",
+    ]
+
+    # A bare closing line yields no stray ";" import.
+    source = "from pkg import (\n    item,\n);\n"
+    assert [str(imp) for imp in isort.find_imports_in_code(source)] == [":1 from pkg import item"]
+
+    # Indented imports keep their indentation on the trailing statement too.
+    source = "def f():\n    from pkg import (\n        item,\n    ); import os\n"
+    assert [str(imp) for imp in isort.find_imports_in_code(source)] == [
+        ":2 indented from pkg import item",
+        ":4 indented import os",
+    ]
+
+
 def test_long_line_comments() -> None:
     """Ensure isort correctly handles comments at the end of extremely long lines"""
     test_input = (

@@ -2,6 +2,7 @@
 Eventually this will likely replace parse.py
 """
 
+from collections import deque
 from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
@@ -61,7 +62,23 @@ def imports(
     in_quote = ""
 
     indexed_input = enumerate(input_stream)
-    for index, raw_line in indexed_input:
+    # Lines pushed back by continuation handling below: code that trails the
+    # closing paren of a multi-line import on the same physical line, which
+    # the main loop then processes as statements in their own right.
+    pending: deque[tuple[int, str]] = deque()
+
+    def _indexed_lines() -> Iterator[tuple[int, str]]:
+        while True:
+            if pending:
+                yield pending.popleft()
+                continue
+            try:
+                yield next(indexed_input)
+            except StopIteration:
+                return
+
+    indexed_lines = _indexed_lines()
+    for index, raw_line in indexed_lines:
         (skipping_line, in_quote) = skip_line(raw_line, in_quote=in_quote)
 
         if top_only and not in_quote and raw_line.startswith(STATEMENT_DECLARATIONS):
@@ -74,14 +91,14 @@ def imports(
             if stripped_line == "yield":
                 while not stripped_line or stripped_line == "yield":
                     try:
-                        index, next_line = next(indexed_input)
+                        index, next_line = next(indexed_lines)
                     except StopIteration:
                         break
 
                     stripped_line = next_line.strip().split("#")[0]
             while stripped_line.endswith("\\"):
                 try:
-                    index, next_line = next(indexed_input)
+                    index, next_line = next(indexed_lines)
                 except StopIteration:
                     break
 
@@ -92,7 +109,9 @@ def imports(
             statement.strip() for statement in split_semicolon_statements(raw_line.lstrip(), config)
         ]
 
+        consumed_lines: list[tuple[int, str]] = []
         for statement in statements:
+            consumed_lines.clear()
             line, _raw_line = normalize_line(statement)
             type_of_import = import_type(line, config)
             if type_of_import is None:
@@ -119,12 +138,35 @@ def imports(
                 file_path=file_path,
             )
 
-            _, import_string, _ = collect_import_continuation(
-                line,
-                import_string,
-                # We can disregard `index` here because it is no longer accessed after this line.
-                lambda: parse_comments(next(indexed_input)[1]),
-            )
+            def get_next_line(
+                consumed_lines: list[tuple[int, str]] = consumed_lines,
+            ) -> tuple[str, str | None]:
+                consumed_index, consumed_line = next(indexed_lines)
+                consumed_lines.append((consumed_index, consumed_line))
+                return parse_comments(consumed_line)
+
+            _, import_string, _ = collect_import_continuation(line, import_string, get_next_line)
+
+            if consumed_lines:
+                closing_index, closing_line = consumed_lines[-1]
+                closing_code = closing_line.split("#", 1)[0]
+                _head, separator, trailing = closing_code.partition(";")
+                if separator and _head.rstrip().endswith(")"):
+                    # The import ends at the closing paren; drop the trailing
+                    # statement from the import string and process it as its
+                    # own line, attributed to the line it sits on (#2880).
+                    import_head, _, _ = import_string.partition(";")
+                    if import_head.rstrip().endswith(")"):
+                        import_string = import_head
+                    if trailing.strip():
+                        indent = closing_line[: len(closing_line) - len(closing_line.lstrip())]
+                        trailing_comment = closing_line[len(closing_code) :]
+                        pending.append(
+                            (
+                                closing_index,
+                                f"{indent}{trailing.strip()}{trailing_comment}",
+                            )
+                        )
 
             if type_of_import is _ImportType.FROM:
                 import_string = normalize_from_import_string(import_string)
