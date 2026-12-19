@@ -60,6 +60,21 @@ def _get_next_line(
     return parse_comments(consumed_line)
 
 
+def _iter_with_pending(
+    source: Iterator[tuple[int, str]],
+    pending: deque[tuple[int, str]],
+) -> Iterator[tuple[int, str]]:
+    """Yield from ``source``, draining any lines pushed onto ``pending`` first."""
+    while True:
+        if pending:
+            yield pending.popleft()
+        else:
+            line_entry = next(source, None)
+            if line_entry is None:
+                return
+            yield line_entry
+
+
 # Ignore DeepSource cyclomatic complexity check for this function.
 # skipcq: PY-R1000
 def imports(
@@ -76,18 +91,7 @@ def imports(
     # closing paren of a multi-line import on the same physical line, which
     # the main loop then processes as statements in their own right.
     pending: deque[tuple[int, str]] = deque()
-
-    def _indexed_lines() -> Iterator[tuple[int, str]]:
-        while True:
-            if pending:
-                yield pending.popleft()
-                continue
-            try:
-                yield next(indexed_input)
-            except StopIteration:
-                return
-
-    indexed_lines = _indexed_lines()
+    indexed_lines = _iter_with_pending(indexed_input, pending)
     for index, raw_line in indexed_lines:
         (skipping_line, in_quote) = skip_line(raw_line, in_quote=in_quote)
 
