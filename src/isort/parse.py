@@ -249,18 +249,35 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                 out_lines.append(raw_line)
                 out_lines.extend(in_lines[statement_index:index])
                 continue
+            # The name before a trailing `as`, when the alias itself is on the next line.
+            alias_source = (
+                line_parts[-2]
+                if type_of_import is _ImportType.FROM
+                and len(line_parts) > 1
+                and line_parts[-1] == "as"
+                else None
+            )
             for extra_line in extra_lines:
                 raw_lines.append(extra_line.line)
+                stripped_line = strip_syntax(extra_line.line).strip()
                 # If during parsing of the continuation lines we encounter a comment, we record it.
                 if extra_line.comment is not None:
                     comments.append(extra_line.comment)
-                    stripped_line = strip_syntax(extra_line.line).strip()
                     if (
                         type_of_import is _ImportType.FROM
                         and stripped_line
                         and " " not in stripped_line.replace(" as ", "")
                     ):
-                        nested_comments[stripped_line] = extra_line.comment
+                        comment_key = stripped_line
+                        if alias_source not in (None, stripped_line) and " " not in stripped_line:
+                            # A line with just the alias continues `<alias_source> as`, so the
+                            # comment belongs to that import, not to an import of the bare name.
+                            # (`X as X` is handled by name below, as its alias may be dropped.)
+                            comment_key = f"{alias_source} as {stripped_line}"
+                        nested_comments[comment_key] = extra_line.comment
+                if stripped_line:
+                    parts = stripped_line.split()
+                    alias_source = parts[-2] if len(parts) > 1 and parts[-1] == "as" else None
 
             # Preserve original formatting when semicolons appear in import_string but not statement
             if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:
