@@ -25,6 +25,46 @@ def test_value_assignment_assignments() -> None:
     assert isort.literal.assignment("b = 1\na = 2\n", "assignments", "py") == "a = 2\nb = 1\n"
 
 
+def test_assignments_differing_values_for_same_target_are_preserved() -> None:
+    # Reassignment with a different value can have side effects (issue #2869);
+    # only exact duplicates may be dropped.
+    code = "run = side_effect()\nrun = 2\n"
+    assert isort.literal.assignment(code, "assignments", "py") == code
+    # Differing assignments stay in their original relative order.
+    reversed_code = "run = 2\nrun = side_effect()\n"
+    assert isort.literal.assignment(reversed_code, "assignments", "py") == reversed_code
+    # Sorting by target is stable for repeated targets.
+    assert (
+        isort.literal.assignment("b = 1\na = 2\nb = 3\n", "assignments", "py")
+        == "a = 2\nb = 1\nb = 3\n"
+    )
+
+
+def test_assignments_exact_duplicates_collapse() -> None:
+    assert isort.literal.assignment("run = 2\nrun = 2\n", "assignments", "py") == "run = 2\n"
+    assert (
+        isort.literal.assignment("b = 1\na = 2\nb = 1\n", "assignments", "py") == "a = 2\nb = 1\n"
+    )
+    assert (
+        isort.literal.assignment(
+            "run = side_effect()\nrun = 2\nrun = side_effect()\n", "assignments", "py"
+        )
+        == "run = side_effect()\nrun = 2\n"
+    )
+
+
+def test_assignments_output_is_idempotent_and_preserves_repro() -> None:
+    sorted_code = isort.literal.assignment(
+        "b = 1\nrun = side_effect()\na = 2\nrun = 2\nrun = 2\n", "assignments", "py"
+    )
+    expected = "a = 2\nb = 1\nrun = side_effect()\nrun = 2\n"
+    assert sorted_code == expected
+    assert isort.literal.assignment(sorted_code, "assignments", "py") == expected
+    assert isort.code("# isort: assignments\nrun = side_effect()\nrun = 2\n") == (
+        "# isort: assignments\nrun = side_effect()\nrun = 2\n"
+    )
+
+
 def test_assignments_invalid_section() -> None:
     with pytest.raises(exceptions.AssignmentsFormatMismatch):
         isort.literal.assignment("\n\nx = 1\nx++", "assignments", "py")
