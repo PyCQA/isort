@@ -85,7 +85,10 @@ def _src_path(
                 and _is_namespace_package(module_path, config.supported_extensions)
             )
         ):
-            return _src_path(nested_module[0], config, (module_path,), new_prefix)
+            placement = _src_path(nested_module[0], config, (module_path,), new_prefix)
+            if placement is not None:
+                return placement
+            continue
         if (
             _is_module(module_path)
             or _is_package(module_path)

@@ -140,6 +140,13 @@ def test_find_imports_in_file_error(tmp_path: Path) -> None:
         assert not list(api.find_imports_in_file(test_path))
 
 
+@pytest.mark.parametrize("file_path", [None, Path("virtual.py")])
+def test_find_imports_in_paths_file_path(imperfect: Path, file_path: Path | None) -> None:
+    imports = list(api.find_imports_in_paths(iter([imperfect]), file_path=file_path))
+
+    assert [found_import.file_path for found_import in imports] == [file_path or imperfect] * 2
+
+
 def test_find_imports_in_code() -> None:
     code = """
 from x.y import z as a
