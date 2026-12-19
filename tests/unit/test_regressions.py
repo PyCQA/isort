@@ -966,6 +966,29 @@ def bar():
     assert isort.code(to_sort, float_to_top=True) == to_sort
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        pytest.param("\n\n\n\n", id="only_blank_lines"),
+        pytest.param("\r\n\r\n\r\n", id="only_blank_lines_crlf"),
+        pytest.param(
+            "import a\nimport b\n\n# isort: split\n\n\n\n# isort: split\nimport c\nimport d\n",
+            id="blank_lines_between_splits",
+        ),
+        pytest.param(
+            "import b\n\n# isort: off\nimport z\nimport y\n# isort: on\n\n\n\n"
+            "# isort: split\nimport d\n",
+            id="blank_lines_after_isort_on",
+        ),
+    ],
+)
+def test_float_to_top_keeps_a_run_of_blank_lines_between_directives_issue_2858(code: str) -> None:
+    # Already sorted, so floating imports must not change anything,
+    # and in particular must not drop one blank line on every run.
+    assert isort.code(code, float_to_top=True) == code
+    assert isort.code(code, float_to_top=True) == isort.code(code)
+
+
 def test_isort_float_to_top_respects_isort_off_with_crlf_issue_2528() -> None:
     to_sort = """
 import b
@@ -991,6 +1014,98 @@ import z
 import y
     """
     )
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n"])
+@pytest.mark.parametrize("surrounding_imports", [False, True])
+def test_closing_split_preserves_import_issue_2680(
+    float_to_top: bool, line_ending: str, surrounding_imports: bool
+) -> None:
+    source = "from collections import (\n    zeta,\n    Alpha,\n)  # isort: split\n"
+    if surrounding_imports:
+        source = "import z\n\n" + source + "\nimport a\n"
+    source = source.replace("\n", line_ending)
+
+    result = isort.code(source, float_to_top=float_to_top)
+    assert result == source
+    assert isort.code(result, float_to_top=float_to_top) == result
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
+def test_closing_split_preserves_nested_import_issue_2680(float_to_top: bool) -> None:
+    source = """
+def example():
+    import z
+
+    from collections import (
+        zeta,
+        Alpha,
+    )  # isort: split
+
+    import a
+"""
+
+    result = isort.code(source, float_to_top=float_to_top)
+    assert result == source
+    assert isort.code(result, float_to_top=float_to_top) == result
+
+
+def test_closing_split_floats_imports_around_code_issue_2680() -> None:
+    source = """before = True
+import sys
+
+from collections import (
+    zeta,
+    Alpha,
+)  # isort: split
+
+after = True
+import os
+"""
+    expected = """import sys
+
+before = True
+
+from collections import (
+    zeta,
+    Alpha,
+)  # isort: split
+import os
+
+after = True
+"""
+
+    result = isort.code(source, float_to_top=True)
+    assert result == expected
+    assert isort.code(result, float_to_top=True) == result
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "import sys\nimport os; \\\n    from pathlib import Path\n",
+            "import sys\n\nimport os; \\\n    from pathlib import Path\n",
+        ),
+        (
+            'from os import (  # isort: split\n    path,\n); text = """\n'
+            'from collections import (\n"""\n',
+            'from os import (  # isort: split\n    path,\n); text = """\n'
+            'from collections import (\n"""\n',
+        ),
+        ('import os; text = "("  # isort: split\n', 'import os; text = "("  # isort: split\n'),
+        (
+            'from os import (\n    path,\n); text = "("  # isort: split\n',
+            'from os import (\n    path,\n); text = "("  # isort: split\n',
+        ),
+    ],
+)
+def test_split_review_controls_issue_2680(float_to_top: bool, source: str, expected: str) -> None:
+    result = isort.code(source, float_to_top=float_to_top)
+    assert result == expected
+    assert isort.code(result, float_to_top=float_to_top) == result
 
 
 def test_isort_doesnt_float_to_top_correctly_when_imports_not_at_top_issue_1382() -> None:
@@ -2623,6 +2738,42 @@ def test_sort_reexports_preserves_multiline_trailing_comma_before_comment() -> N
     assert isort.code(test_input, profile="black", sort_reexports=True) == test_input
 
 
+def test_sort_reexports_preserves_comment_after_non_ascii_name() -> None:
+    source = '__all__ = ["漢字", "a"]  # keep\n'
+    assert isort.code(source, sort_reexports=True) == '__all__ = ["a", "漢字"]  # keep\n'
+
+
+@pytest.mark.parametrize(
+    ("source", "expected", "encoding"),
+    [
+        (
+            'import sys\nimport os\n__all__ = ["漢", "a"]',
+            'import os\nimport sys\n\n__all__ = ["a", "漢"]',
+            "utf-8",
+        ),
+        (
+            '__all__ = ["é", "a"]  # keep\r\n\r\nvalue = 1\r\n',
+            '__all__ = ["a", "é"]  # keep\r\n\r\nvalue = 1\r\n',
+            "utf-8-sig",
+        ),
+    ],
+)
+def test_sort_reexports_keeps_assignment_name_in_file(
+    tmp_path: Path, source: str, expected: str, encoding: str
+) -> None:
+    path = tmp_path / "__init__.py"
+    path.write_bytes(source.encode(encoding))
+
+    assert isort.file(path, sort_reexports=True)
+    assert path.read_bytes() == expected.encode(encoding)
+
+
+def test_literal_sort_preserves_layout_with_unicode_line_separator() -> None:
+    source = '# isort: list\r\nitems = [\r\n    "z",\r\n    "a\u2028b",\r\n]  # keep\r\n'
+    expected = '# isort: list\r\nitems = [\r\n    "a\u2028b",\r\n    "z",\r\n]  # keep\r\n'
+    assert isort.code(source, profile="black") == expected
+
+
 def test_sort_reexports_preserves_crlf_line_endings_issue_2668() -> None:
     """``--sort-reexports`` must keep CRLF endings instead of injecting bare LFs."""
     test_input = (
@@ -3489,3 +3640,209 @@ def test_comment_kept_on_the_wrapped_alias_it_was_written_on() -> None:
         == expected_output
     )
     assert isort.code(expected_output) == expected_output
+
+
+@pytest.mark.parametrize(
+    "closing_line",
+    [
+        "); x = 1",
+        ") ; x = 1",
+        ");",
+        "); import os",
+        "); import os  # note",
+        '); x = "a#b"',
+    ],
+)
+def test_parenthesized_import_followed_by_semicolon_stops_collection_issue_2679(
+    closing_line: str,
+) -> None:
+    """A closing parenthesis before a semicolon ends the parenthesized import.
+
+    Subsequent imports must still be parsed and sorted instead of being consumed
+    through EOF.
+    See: https://github.com/PyCQA/isort/issues/2679
+    """
+    source = f"from pkg.mod import (\n    y,\n{closing_line}\n\nimport z\nimport a\n"
+    expected = f"from pkg.mod import (\n    y,\n{closing_line}\n\nimport a\nimport z\n"
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_backslash_then_parenthesized_import_followed_by_semicolon_issue_2679() -> None:
+    """Backslash-continued parenthesized imports also stop at a ``);`` closer.
+
+    See: https://github.com/PyCQA/isort/issues/2679
+    """
+    source = "from pkg.mod import \\\n    (\n    y,\n); x = 1\n\nimport z\nimport a\n"
+    expected = "from pkg.mod import \\\n    (\n    y,\n); x = 1\n\nimport a\nimport z\n"
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_float_to_top_skipped_parenthesized_import_with_semicolon_issue_2679() -> None:
+    """``float_to_top`` recognizes ``);`` when advancing past a skipped parenthesized import.
+
+    See: https://github.com/PyCQA/isort/issues/2679
+    """
+    source = "from pkg.mod import (  # isort: skip\n    y,\n); x = 1\n\nimport z\nimport a\n"
+    expected = "from pkg.mod import (  # isort: skip\n    y,\n); x = 1\nimport a\nimport z\n"
+    output = isort.code(source, float_to_top=True)
+    assert output == expected
+    assert isort.code(output, float_to_top=True) == output
+
+
+@pytest.mark.parametrize(
+    ("skip_comment", "separator"),
+    [
+        ("", "\n\n"),
+        ("  # isort: skip", "\n"),
+    ],
+)
+def test_float_to_top_parenthesized_import_with_multiline_semicolon_rhs_issue_2679(
+    skip_comment: str,
+    separator: str,
+) -> None:
+    """Do not split a multiline parenthesized expression that starts after ``);``.
+
+    See: https://github.com/PyCQA/isort/issues/2679
+    """
+    source = (
+        f"from pkg.mod import ({skip_comment}\n    y,\n); x = (\n    1\n)\n\nimport z\nimport a\n"
+    )
+    expected = (
+        f"from pkg.mod import ({skip_comment}\n    y,\n); x = (\n    1\n){separator}"
+        "import a\nimport z\n"
+    )
+    output = isort.code(source, float_to_top=True)
+    assert output == expected
+    assert isort.code(output, float_to_top=True) == output
+
+
+def _from_import_bindings(code: str) -> dict[str, str]:
+    """What each name refers to once the `from` imports in ``code`` have run."""
+    return {
+        alias.asname or alias.name: f"{node.module}.{alias.name}"
+        for node in ast.parse(code).body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+
+
+@pytest.mark.parametrize(
+    ("source", "config"),
+    [
+        (
+            "from x import a\nfrom x import b  # type: ignore[attr-defined]\n"
+            "from x import c  # type: ignore[attr-defined]\nfrom x import d\n",
+            isort.Config(),
+        ),
+        (
+            "from x import a  # noqa: F401\nfrom x import b  # explanation\n"
+            "from x import c\nfrom x import d  # noqa: F401\n",
+            isort.Config(),
+        ),
+        (
+            "from x import (\n    a,  # explanation\n    b,\n    c,  # noqa: F401\n    d,\n)\n",
+            isort.Config(profile="black"),
+        ),
+        (
+            "from x import a  # type: ignore\nfrom x import b\n"
+            "from x import c  # type: ignore\nfrom x import d\n",
+            isort.Config(profile="black", line_length=32),
+        ),
+        (
+            "from x import a  # explanation\nfrom x import a as c\n"
+            "from x import b  # type: ignore\nfrom x import c\n",
+            isort.Config(),
+        ),
+        (
+            "from x import a  # explanation\nfrom x import b  # type: ignore\n"
+            "from x import c as b\n",
+            isort.Config(combine_as_imports=True),
+        ),
+        (
+            "from x import (  # explanation\n    a as aa,\n    b as bb,  # noqa: F401\n)\n",
+            isort.Config(combine_as_imports=True),
+        ),
+        (
+            "from x import a\nfrom x import b  # type: ignore\nfrom x import c  # noqa: F401\n",
+            isort.Config(no_inline_sort=True, force_sort_within_sections=True, length_sort=True),
+        ),
+        (
+            "from x import a  # one\nfrom x import b as bb\n"
+            "from x import c  # two\nfrom x import a as aa\n",
+            isort.Config(ignore_comments=True, no_inline_sort=True),
+        ),
+        (
+            "from x import (  # pylint: disable=unused-import\n"
+            "    a,  # type: ignore[attr-defined]\n"
+            "    b,  # type: ignore[attr-defined]\n"
+            "    c,  # explanation\n"
+            ")\n",
+            isort.Config(),
+        ),
+        (
+            "from x import getX as bb\nfrom x import get_x as bb  # pylint: disable=x\n",
+            isort.Config(profile="open_stack"),
+        ),
+    ],
+)
+def test_commented_from_imports_are_stable_across_runs(source: str, config: isort.Config) -> None:
+    """When the comments on the names of a `from` import could not share one statement, later
+    statements for the module could group names under a comment on their opening line, which the
+    next run attached to the first statement for the module. Sorting must give the same result
+    the second time and keep what every name refers to.
+    """
+    result = isort.code(source, config=config)
+    assert isort.code(result, config=config) == result
+    assert _from_import_bindings(result) == _from_import_bindings(source)
+
+
+@pytest.mark.parametrize(
+    ("source", "expected", "config"),
+    [
+        (
+            "from os.path import basename  # used below\nfrom os.path import dirname\n"
+            "from os.path import exists  # noqa: F401\nfrom os.path import join\n",
+            "from os.path import basename, dirname, join  # used below\n"
+            "from os.path import exists  # noqa: F401\n",
+            isort.Config(),
+        ),
+        (
+            "from x import a  # explanation\nfrom x import an_extremely_long_name  # noqa: F401\n",
+            "from x import a  # explanation\nfrom x import an_extremely_long_name  # noqa: F401\n",
+            isort.Config(profile="black", line_length=40),
+        ),
+        (
+            "from x import a  # explanation\nfrom x import an_extremely_long_name  # noqa: F401\n",
+            "from x import a  # explanation\nfrom x import an_extremely_long_name  # noqa: F401\n",
+            isort.Config(use_parentheses=True, line_length=40),
+        ),
+        (
+            "from x import a  # explanation\nfrom x import an_extremely_long_name  # noqa: F401\n",
+            "from x import a  # explanation\n"
+            "from x import an_extremely_long_name  # NOQA noqa: F401\n",
+            isort.Config(
+                multi_line_output=WrapModes.NOQA,
+                line_length=40,
+                include_trailing_comma=True,
+                split_on_trailing_comma=True,
+            ),
+        ),
+        (
+            "from x import a, b  # explanation\n"
+            "from x import an_extremely_long_name  # type: ignore[attr-defined]\n",
+            "from x import a, b  # explanation\n"
+            "from x import an_extremely_long_name  # type: ignore[attr-defined]  # NOQA\n",
+            isort.Config(multi_line_output=WrapModes.NOQA, line_length=40),
+        ),
+    ],
+)
+def test_later_commented_from_import_keeps_its_comment(
+    source: str, expected: str, config: isort.Config
+) -> None:
+    """A later statement for a module holds a single commented name and keeps the comment on it."""
+    assert isort.code(source, config=config) == expected
+    assert isort.code(expected, config=config) == expected

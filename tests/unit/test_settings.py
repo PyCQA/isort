@@ -29,6 +29,35 @@ class TestConfig:
             known_third_party=["one"], known_thirdparty=["two"]
         ).known_third_party == frozenset({"one"})
 
+    def test_known_patterns_reuse_compiled_entries(self) -> None:
+        first = Config(known_first_party=["my_package*"])
+        second = Config(known_first_party=["my_package*"])
+        first_entry = first.known_patterns[0]
+        second_entry = second.known_patterns[0]
+
+        assert first.known_patterns is not second.known_patterns
+        assert first_entry is second_entry
+        assert first_entry[0].match("my_package_extra")
+        assert first_entry[1] == "FIRSTPARTY"
+
+        first.known_patterns.clear()
+        assert place_module("my_package_extra", config=second) == "FIRSTPARTY"
+        third_party = Config(known_third_party=["my_package*"])
+        assert place_module("my_package_extra", config=third_party) == "THIRDPARTY"
+
+    def test_known_patterns_refresh_directory_entries_for_new_config(self, tmp_path: Path) -> None:
+        vendor = tmp_path / "vendor"
+        vendor.mkdir()
+        (vendor / "original_package").mkdir()
+        known_packages = [f"vendor{os.sep}"]
+        first = Config(directory=str(tmp_path), known_first_party=known_packages)
+        assert place_module("original_package", config=first) == "FIRSTPARTY"
+        assert place_module("added_package", config=first) == "THIRDPARTY"
+
+        (vendor / "added_package").mkdir()
+        second = Config(directory=str(tmp_path), known_first_party=known_packages)
+        assert place_module("added_package", config=second) == "FIRSTPARTY"
+
     def test_multi_value_setting_provided_as_string(self) -> None:
         """A single string holds a separated list of items for list-like settings.
 
@@ -275,6 +304,39 @@ def test_as_list() -> None:
     assert settings._as_list("one,two") == ["one", "two"]
 
 
+def test_known_pattern_directory_with_forward_slash(tmp_path: Path) -> None:
+    """A known_* entry ending in "/" names a directory of packages on every platform,
+    including Windows, where os.path.sep is a backslash.
+    """
+    (tmp_path / "vendor" / "foo").mkdir(parents=True)
+    (tmp_path / "vendor" / "bar").mkdir()
+    (tmp_path / "plugins" / "baz").mkdir(parents=True)
+    (tmp_path / ".isort.cfg").write_text(
+        "[isort]\n"
+        "known_first_party = vendor/\n"
+        "known_plugins = plugins/\n"
+        "sections = FUTURE,STDLIB,THIRDPARTY,PLUGINS,FIRSTPARTY,LOCALFOLDER\n",
+        "utf8",
+    )
+
+    config = Config(settings_path=str(tmp_path))
+    assert config.known_other["plugins"] == frozenset({f"{tmp_path.as_posix()}/plugins/"})
+    assert place_module("foo", config=config) == "FIRSTPARTY"
+    assert place_module("bar", config=config) == "FIRSTPARTY"
+    assert place_module("baz", config=config) == "PLUGINS"
+
+
+def test_known_pattern_with_escaped_dot_is_kept(tmp_path: Path) -> None:
+    """Only directory entries get "/" separators: a backslash in a module pattern
+    escapes a regex character, also on Windows.
+    """
+    (tmp_path / ".isort.cfg").write_text("[isort]\nknown_first_party = foo\\.bar\n", "utf8")
+
+    config = Config(settings_path=str(tmp_path))
+    assert config.known_first_party == frozenset({"foo\\.bar"})
+    assert place_module("foo.bar", config=config) == "FIRSTPARTY"
+
+
 def _write_simple_settings(tmp_file: Path) -> None:
     tmp_file.write_text(
         """
@@ -406,6 +468,30 @@ indent_style = space
     assert loaded_settings["indent"] == "\t"
     assert isinstance(loaded_settings["source"], str)
     assert str(tmp_path) in loaded_settings["source"]
+
+
+@pytest.mark.parametrize(
+    ("indent_lines", "expected"),
+    [
+        ("", "\t"),
+        ("indent_size = 4\n", "\t"),
+        ("indent_size = tab\n", "\t"),
+        ("indent_size = tab\ntab_width = 4\n", "\t"),
+        ("indent_size = 4\ntab_width = 4\n", "\t"),
+        ("indent_size = 8\ntab_width = 4\n", "\t\t"),
+        ("indent_size = 4\ntab_width = 3\n", "\t "),
+        ("indent_size = 4\ntab_width = 8\n", "    "),
+    ],
+)
+def test_editorconfig_tab_indent_follows_tab_width(
+    tmp_path: Path, indent_lines: str, expected: str
+) -> None:
+    test_config = tmp_path / ".editorconfig"
+    test_config.write_text(f"[*.py]\nindent_style = tab\n{indent_lines}", "utf8")
+    loaded_settings = settings._get_config_data(
+        str(test_config), sections=settings.CONFIG_SECTIONS[".editorconfig"]
+    )
+    assert loaded_settings["indent"] == expected
 
 
 def test_editorconfig_without_sections(tmp_path: Path) -> None:
