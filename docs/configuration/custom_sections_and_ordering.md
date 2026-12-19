@@ -27,6 +27,10 @@ sections=FUTURE,STDLIB,DJANGO,THIRDPARTY,PANDAS,FIRSTPARTY,LOCALFOLDER
 
 would create two new sections with the specified known modules.
 
+Known-module patterns support `*` for any number of characters and `?` for
+exactly one character. For example, `known_first_party=acme_v?` matches
+`acme_v1` and its submodules, but does not match `acme_v` or `acme_v12`.
+
 The `no_lines_before` option will prevent the listed sections from being
 split from the previous section by an empty line.
 
