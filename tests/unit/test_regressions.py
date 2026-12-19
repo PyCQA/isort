@@ -3641,6 +3641,22 @@ def test_comment_kept_on_the_wrapped_alias_it_was_written_on() -> None:
     )
     assert isort.code(expected_output) == expected_output
 
+    # A wrapped alias that is not `X as X` keeps its own comment too, even when its
+    # alias matches the name of another `X as X` import in the same statement.
+    expected_output = (
+        "from pkg import a as a  # first\nfrom pkg import b as a  # type: ignore[attr-defined]\n"
+    )
+    assert (
+        isort.code(
+            "from pkg import (\n"
+            "    a as a,  # first\n"
+            "    b as\n"
+            "    a)  # type: ignore[attr-defined]\n"
+        )
+        == expected_output
+    )
+    assert isort.code(expected_output) == expected_output
+
 
 @pytest.mark.parametrize(
     "closing_line",
