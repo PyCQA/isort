@@ -14,18 +14,26 @@ type_mapping: dict[str, tuple[type, Callable[[Any, Config, int, bool, str], str]
 
 
 def assignments(code: str) -> str:
-    values = {}
+    seen: set[tuple[str, str]] = set()
+    entries: list[tuple[str, str]] = []
     for line in code.splitlines(keepends=True):
         if not line.strip():
             continue
         if " = " not in line:
             raise AssignmentsFormatMismatch(code)
         variable_name, value = line.lstrip().split(" = ", 1)
-        values[variable_name] = value
+        # Only exact duplicates (same target and same value) collapse; a
+        # reassignment with a different value may have side effects.
+        key = (variable_name, value.rstrip("\r\n"))
+        if key in seen:
+            continue
+        seen.add(key)
+        entries.append((variable_name, value))
 
-    return "".join(
-        f"{variable_name} = {values[variable_name]}" for variable_name in sorted(values.keys())
-    )
+    # Stable sort by target keeps differing assignments to the same target
+    # in their original relative order.
+    entries.sort(key=lambda entry: entry[0])
+    return "".join(f"{variable_name} = {value}" for variable_name, value in entries)
 
 
 def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAULT_CONFIG) -> str:
