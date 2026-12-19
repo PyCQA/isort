@@ -50,6 +50,16 @@ class Import(NamedTuple):
         )
 
 
+def _get_next_line(
+    indexed_lines: Iterator[tuple[int, str]],
+    consumed_lines: list[tuple[int, str]],
+) -> tuple[str, str | None]:
+    """Pull the next physical line for continuation collection, recording it."""
+    consumed_index, consumed_line = next(indexed_lines)
+    consumed_lines.append((consumed_index, consumed_line))
+    return parse_comments(consumed_line)
+
+
 # Ignore DeepSource cyclomatic complexity check for this function.
 # skipcq: PY-R1000
 def imports(
@@ -138,14 +148,11 @@ def imports(
                 file_path=file_path,
             )
 
-            def get_next_line(
-                consumed_lines: list[tuple[int, str]] = consumed_lines,
-            ) -> tuple[str, str | None]:
-                consumed_index, consumed_line = next(indexed_lines)
-                consumed_lines.append((consumed_index, consumed_line))
-                return parse_comments(consumed_line)
-
-            _, import_string, _ = collect_import_continuation(line, import_string, get_next_line)
+            _, import_string, _ = collect_import_continuation(
+                line,
+                import_string,
+                partial(_get_next_line, indexed_lines, consumed_lines),
+            )
 
             if consumed_lines:
                 closing_index, closing_line = consumed_lines[-1]
