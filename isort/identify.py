@@ -55,7 +55,11 @@ def _get_next_line(
     consumed_lines: list[tuple[int, str]],
 ) -> tuple[str, str | None]:
     """Pull the next physical line for continuation collection, recording it."""
-    consumed_index, consumed_line = next(indexed_lines)
+    # collect_import_continuation catches StopIteration to terminate on EOF.
+    entry = next(indexed_lines, None)
+    if entry is None:
+        raise StopIteration
+    consumed_index, consumed_line = entry
     consumed_lines.append((consumed_index, consumed_line))
     return parse_comments(consumed_line)
 
