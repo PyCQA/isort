@@ -1624,3 +1624,16 @@ def test_force_to_top_copied_config_normalizes_to_tuple_issue_2130() -> None:
         isort.code("import tensorflow\nimport torch\n", config=config_comma_separated)
         == "import torch\nimport tensorflow\n"
     )
+
+
+@pytest.mark.parametrize("mode", [3, 5])
+def test_later_type_ignore_stays_with_wrapped_name_issue_2694(mode: int) -> None:
+    source = """from pkg.submodule.submodule.submodule.submodule import (
+    alpha,
+    beta,  # type: ignore[import-untyped]
+    gamma,
+)
+"""
+    result = isort.code(source, multi_line_output=mode)
+    assert "    beta  # type: ignore[import-untyped]" in result
+    assert isort.code(result, multi_line_output=mode) == result

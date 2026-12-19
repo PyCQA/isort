@@ -531,6 +531,19 @@ def _build_grouped_from_imports(
             and not has_noqa_comment
             and not preserve_comments_on_statement_line
         ):
+            # Keep a later type ignore on its name. A comment on the opening
+            # parenthesis would apply to the whole group on the next pass.
+            if (
+                not first_statement
+                and not config.use_parentheses
+                and config.multi_line_output
+                in (
+                    wrap_modes.WrapModes.VERTICAL_HANGING_INDENT,
+                    wrap_modes.WrapModes.VERTICAL_GRID_GROUPED,
+                )
+                and any(c.lower().startswith("type: ignore") for c in comments if c)
+            ):
+                config = Config(config=config, use_parentheses=True)
             return wrap.line(import_statement, parsed.line_separator, config)
 
         import_statement = wrap.import_statement(
