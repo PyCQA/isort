@@ -160,6 +160,28 @@ def test_trailing_comment_is_preserved() -> None:
     )
 
 
+def test_grouped_reexports_keep_both_parentheses() -> None:
+    code = '__all__ = (("b", "a"))  # exports\n'
+    result = isort.code(code, sort_reexports=True)
+    assert result == '__all__ = (("a", "b"))  # exports\n'
+    assert isort.code(result, sort_reexports=True) == result
+
+
+def test_grouped_list_keeps_comments_around_the_literal() -> None:
+    code = '# isort: list\nx = (  # names\n    ["é", "a"]  # inner\n)  # outer\n'
+    assert isort.code(code) == code.replace('["é", "a"]', '["a", "é"]')
+
+
+def test_formatter_gets_a_complete_grouped_literal() -> None:
+    def formatter(code: str, extension: str, config: Config) -> str:
+        assert code == 'x = (["a", "b"])'
+        return code + "\n"
+
+    config = Config(formatting_function=formatter)
+    code = 'x = (["b", "a"])\r\n'
+    assert isort.literal.assignment(code, "list", "py", config) == 'x = (["a", "b"])\r\n'
+
+
 def test_trailing_comment_with_equals_is_preserved() -> None:
     assert (
         isort.literal.assignment("x = ['b', 'a']  # note = value", "list", "py")

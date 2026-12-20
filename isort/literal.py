@@ -52,16 +52,17 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
     except Exception as error:
         raise LiteralParsingFailure(code, error)
 
-    # Preserve anything that followed the literal (e.g. a trailing comment like
-    # ``__all__ = ["b", "a"]  # exports``). The value node's end position marks
-    # where the parsed literal stops, so everything after it is kept verbatim.
-    end_lineno = parsed.body.end_lineno or 1
-    end_col_offset = parsed.body.end_col_offset or 0
+    # The AST excludes grouping parentheses. Keep both sides of the
+    # value so that comments and their surrounding delimiters stay intact.
+    body = parsed.body
+    end_lineno = body.end_lineno or 1
+    end_col_offset = body.end_col_offset or 0
     literal_bytes = literal.encode("utf-8")
     lines = literal_bytes.splitlines(keepends=True)
+    value_start = sum(len(line) for line in lines[: body.lineno - 1]) + body.col_offset
     value_end = sum(len(line) for line in lines[: end_lineno - 1]) + end_col_offset
     preserve_trailing_comma = config.include_trailing_comma and _has_trailing_comma(
-        literal_bytes[:value_end].decode("utf-8")
+        literal_bytes[value_start:value_end].decode("utf-8")
     )
 
     expected_type, sort_function = type_mapping[sort_type]
@@ -74,14 +75,20 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
     variable_value = sort_function(
         value, config, prefix_length, preserve_trailing_comma, line_separator
     )
-    sorted_value_code = f"{variable_name} {operator} {variable_value}"
+    prefix = literal_bytes[:value_start].decode("utf-8")
+    suffix = literal_bytes[value_end:].decode("utf-8")
+    sorted_value_code = f"{variable_name} {operator} {prefix}{variable_value}"
     if config.formatting_function:
+        if prefix:
+            # Give the formatter a complete expression, including closing parentheses.
+            closing = suffix.rstrip()
+            sorted_value_code += closing
+            suffix = suffix[len(closing) :]
         sorted_value_code = config.formatting_function(
             sorted_value_code, extension, config
         ).rstrip()
 
-    sorted_value_code += literal_bytes[value_end:].decode("utf-8")
-    return sorted_value_code
+    return sorted_value_code + suffix
 
 
 def register_type(
