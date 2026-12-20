@@ -162,26 +162,31 @@ def imports(
                 partial(_get_next_line, indexed_lines, consumed_lines),
             )
 
-            if consumed_lines:
-                closing_index, closing_line = consumed_lines[-1]
+            for consumed_pos, (closing_index, closing_line) in enumerate(consumed_lines):
                 closing_code = closing_line.split("#", 1)[0]
                 _head, separator, trailing = closing_code.partition(";")
-                if separator and _head.rstrip().endswith(")"):
-                    # The import ends at the closing paren; drop the trailing
-                    # statement from the import string and process it as its
-                    # own line, attributed to the line it sits on (#2880).
-                    import_head, _, _ = import_string.partition(";")
-                    if import_head.rstrip().endswith(")"):
-                        import_string = import_head
-                    if trailing.strip():
-                        indent = closing_line[: len(closing_line) - len(closing_line.lstrip())]
-                        trailing_comment = closing_line[len(closing_code) :]
-                        pending.append(
-                            (
-                                closing_index,
-                                f"{indent}{trailing.strip()}{trailing_comment}",
-                            )
+                if not (separator and _head.rstrip().endswith(")")):
+                    continue
+                # The import ends at the closing paren; drop everything from
+                # the semicolon on from the import string and process it as
+                # its own line(s), attributed to the lines they sit on
+                # (#2880). The trailing statement may itself be a multi-line
+                # import that continuation collection also consumed, so every
+                # line after it is pushed back too, in order.
+                import_head, _, _ = import_string.partition(";")
+                if import_head.rstrip().endswith(")"):
+                    import_string = import_head
+                if trailing.strip() or consumed_pos + 1 < len(consumed_lines):
+                    indent = closing_line[: len(closing_line) - len(closing_line.lstrip())]
+                    trailing_comment = closing_line[len(closing_code) :]
+                    pending.append(
+                        (
+                            closing_index,
+                            f"{indent}{trailing.strip()}{trailing_comment}",
                         )
+                    )
+                    pending.extend(consumed_lines[consumed_pos + 1 :])
+                break
 
             if type_of_import is _ImportType.FROM:
                 import_string = normalize_from_import_string(import_string)

@@ -2374,6 +2374,22 @@ def test_find_imports_in_code_multiline_import_trailing_statement() -> None:
         ":4 indented import os",
     ]
 
+    # A trailing statement that is itself a multi-line import is found too,
+    # on the line it starts on.
+    source = "from a import (x\n); from b import (y\n);\n"
+    assert [str(imp) for imp in isort.find_imports_in_code(source)] == [
+        ":1 from a import x",
+        ":2 from b import y",
+    ]
+
+    # ...and a plain import trailing that one, on the following line.
+    source = "from a import (x\n); from b import (y\n); import os\n"
+    assert [str(imp) for imp in isort.find_imports_in_code(source)] == [
+        ":1 from a import x",
+        ":2 from b import y",
+        ":3 import os",
+    ]
+
 
 def test_long_line_comments() -> None:
     """Ensure isort correctly handles comments at the end of extremely long lines"""
