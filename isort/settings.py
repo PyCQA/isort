@@ -745,7 +745,7 @@ def _compile_known_patterns(
     patterns: tuple[str, ...], placement: str
 ) -> tuple[tuple[Pattern[str], str], ...]:
     return tuple(
-        (re.compile("^" + pattern.replace("*", ".*").replace("?", ".?") + "$"), placement)
+        (re.compile("^" + pattern.replace("*", ".*").replace("?", ".") + "$"), placement)
         for pattern in patterns
     )
 
