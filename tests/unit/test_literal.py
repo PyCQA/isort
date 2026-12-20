@@ -49,8 +49,14 @@ def test_assignments_exact_duplicates_collapse() -> None:
         isort.literal.assignment(
             "run = side_effect()\nrun = 2\nrun = side_effect()\n", "assignments", "py"
         )
-        == "run = side_effect()\nrun = 2\n"
+        == "run = 2\nrun = side_effect()\n"
     )
+    # The last exact duplicate is kept, so interleaved reassignments still
+    # leave the target with its original final value.
+    formatted = isort.code("# isort: assignments\nx = 1\nx = 2\nx = 1\n")
+    namespace: dict[str, object] = {}
+    exec(formatted, namespace)
+    assert namespace["x"] == 1
 
 
 def test_assignments_output_is_idempotent_and_preserves_repro() -> None:
