@@ -574,8 +574,16 @@ class Config(_Config):
         if not self.skip_gitignore:
             return False
 
+        absolute_path = Path(os.path.abspath(file_path))
+        existing_folder = next(parent for parent in absolute_path.parents if parent.is_dir())
         try:
-            self._git_output(file_path.parent, "check-ignore", "-q", "--", file_path.name)
+            self._git_output(
+                existing_folder,
+                "check-ignore",
+                "-q",
+                "--",
+                absolute_path.relative_to(existing_folder).as_posix(),
+            )
         except (subprocess.CalledProcessError, OSError):
             return False
         return True

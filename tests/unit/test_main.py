@@ -1047,6 +1047,28 @@ def test_stream_filename_not_on_disk_with_gitignore(
     assert not error
 
 
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [
+        ("generated/new.py", "import b\nimport a\n"),
+        ("generated/sub/new.py", "import b\nimport a\n"),
+        ("src/new_pkg/new.py", "import a\nimport b\n"),
+    ],
+)
+def test_stream_filename_in_missing_folder_with_gitignore(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], filename: str, expected: str
+) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_text("generated/\n")
+    main.main(
+        ["--skip-gitignore", "--filename", str(tmp_path / filename), "-"],
+        stdin=as_stream("import b\nimport a\n"),
+    )
+    out, error = capsys.readouterr()
+    assert out == expected
+    assert not error
+
+
 def test_only_modified_flag(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     # ensures there is no verbose output for correct files with only-modified flag
 
