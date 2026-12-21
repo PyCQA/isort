@@ -192,3 +192,16 @@ def test_wrapped_literal_infers_crlf_from_source() -> None:
     result = isort.literal.assignment(code, "tuple", "py", config=Config(profile="black"))
     expected = '__all__ = (\r\n    "name_00",\r\n    "name_01",\r\n)'
     assert result == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("# isort: list\nx = [1e999, 3.0, -1e999]\n", "[-1e309, 3.0, 1e309]"),
+        ("# isort: dict\nx = {(2+1e999j): 2, 'a': 1}\n", '{"a": 1, (2+1e309j): 2}'),
+    ],
+)
+def test_sort_overflowed_numeric_literals(source: str, expected: str) -> None:
+    result = isort.code(source)
+    assert result.split(" = ", 1)[1].strip() == expected
+    assert isort.code(result) == result

@@ -134,6 +134,8 @@ def _repr_element(value: object) -> str:
     """
     if isinstance(value, str):
         return _black_quote(value)
+    if isinstance(value, (float, complex)):
+        return ast.unparse(ast.Constant(value))
     return repr(value)
 
 
