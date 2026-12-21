@@ -34,6 +34,13 @@ def test_list_uses_double_quotes() -> None:
     assert isort.literal.assignment("x = ['b', 'a']", "list", "py") == 'x = ["a", "b"]'
 
 
+def test_infinite_floats_stay_literals() -> None:
+    source = "# isort: list\nvalues = [1e400, 2, -1e400]\n"
+    result = isort.code(source)
+    assert result == "# isort: list\nvalues = [-1e309, 2, 1e309]\n"
+    assert isort.code(result) == result
+
+
 def test_augmented_assignment_keeps_its_operator() -> None:
     assert isort.literal.assignment("x += ['b', 'a']", "list", "py") == 'x += ["a", "b"]'
     assert isort.literal.assignment("x |= {'b', 'a'}", "set", "py") == 'x |= {"a", "b"}'

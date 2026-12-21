@@ -1,4 +1,5 @@
 import ast
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -134,6 +135,9 @@ def _repr_element(value: object) -> str:
     """
     if isinstance(value, str):
         return _black_quote(value)
+    if isinstance(value, float) and math.isinf(value):
+        # repr() emits the name inf. Keep a numeric literal that round-trips.
+        return ast.unparse(ast.Constant(value))
     return repr(value)
 
 
