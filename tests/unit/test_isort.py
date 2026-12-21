@@ -6164,7 +6164,7 @@ HELLO = 'world'
 """
     assert isort.code(test_input, force_alphabetical_sort=True) == expected_default
 
-    # Explicitly setting lines_between_types with force_alphabetical_sort=True add empty lines
+    # Explicitly setting lines_between_types with force_alphabetical_sort=True adds empty lines
     expected_two = """
 from five import six
 from three import four
