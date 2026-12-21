@@ -2,6 +2,7 @@
 Eventually this will likely replace parse.py
 """
 
+from collections import deque
 from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
@@ -49,6 +50,35 @@ class Import(NamedTuple):
         )
 
 
+def _get_next_line(
+    indexed_lines: Iterator[tuple[int, str]],
+    consumed_lines: list[tuple[int, str]],
+) -> tuple[str, str | None]:
+    """Pull the next physical line for continuation collection, recording it."""
+    # collect_import_continuation catches StopIteration to terminate on EOF.
+    entry = next(indexed_lines, None)
+    if entry is None:
+        raise StopIteration
+    consumed_index, consumed_line = entry
+    consumed_lines.append((consumed_index, consumed_line))
+    return parse_comments(consumed_line)
+
+
+def _iter_with_pending(
+    source: Iterator[tuple[int, str]],
+    pending: deque[tuple[int, str]],
+) -> Iterator[tuple[int, str]]:
+    """Yield from ``source``, draining any lines pushed onto ``pending`` first."""
+    while True:
+        if pending:
+            yield pending.popleft()
+        else:
+            line_entry = next(source, None)
+            if line_entry is None:
+                return
+            yield line_entry
+
+
 # Ignore DeepSource cyclomatic complexity check for this function.
 # skipcq: PY-R1000
 def imports(
@@ -61,7 +91,12 @@ def imports(
     in_quote = ""
 
     indexed_input = enumerate(input_stream)
-    for index, raw_line in indexed_input:
+    # Lines pushed back by continuation handling below: code that trails the
+    # closing paren of a multi-line import on the same physical line, which
+    # the main loop then processes as statements in their own right.
+    pending: deque[tuple[int, str]] = deque()
+    indexed_lines = _iter_with_pending(indexed_input, pending)
+    for index, raw_line in indexed_lines:
         (skipping_line, in_quote) = skip_line(raw_line, in_quote=in_quote)
 
         if top_only and not in_quote and raw_line.startswith(STATEMENT_DECLARATIONS):
@@ -74,14 +109,14 @@ def imports(
             if stripped_line == "yield":
                 while not stripped_line or stripped_line == "yield":
                     try:
-                        index, next_line = next(indexed_input)
+                        index, next_line = next(indexed_lines)
                     except StopIteration:
                         break
 
                     stripped_line = next_line.strip().split("#")[0]
             while stripped_line.endswith("\\"):
                 try:
-                    index, next_line = next(indexed_input)
+                    index, next_line = next(indexed_lines)
                 except StopIteration:
                     break
 
@@ -92,7 +127,9 @@ def imports(
             statement.strip() for statement in split_semicolon_statements(raw_line.lstrip(), config)
         ]
 
+        consumed_lines: list[tuple[int, str]] = []
         for statement in statements:
+            consumed_lines.clear()
             line, _raw_line = normalize_line(statement)
             type_of_import = import_type(line, config)
             if type_of_import is None:
@@ -122,9 +159,34 @@ def imports(
             _, import_string, _ = collect_import_continuation(
                 line,
                 import_string,
-                # We can disregard `index` here because it is no longer accessed after this line.
-                lambda: parse_comments(next(indexed_input)[1]),
+                partial(_get_next_line, indexed_lines, consumed_lines),
             )
+
+            for consumed_pos, (closing_index, closing_line) in enumerate(consumed_lines):
+                closing_code = closing_line.split("#", 1)[0]
+                _head, separator, trailing = closing_code.partition(";")
+                if not (separator and _head.rstrip().endswith(")")):
+                    continue
+                # The import ends at the closing paren; drop everything from
+                # the semicolon on from the import string and process it as
+                # its own line(s), attributed to the lines they sit on
+                # (#2880). The trailing statement may itself be a multi-line
+                # import that continuation collection also consumed, so every
+                # line after it is pushed back too, in order.
+                import_head, _, _ = import_string.partition(";")
+                if import_head.rstrip().endswith(")"):
+                    import_string = import_head
+                if trailing.strip() or consumed_pos + 1 < len(consumed_lines):
+                    indent = closing_line[: len(closing_line) - len(closing_line.lstrip())]
+                    trailing_comment = closing_line[len(closing_code) :]
+                    pending.append(
+                        (
+                            closing_index,
+                            f"{indent}{trailing.strip()}{trailing_comment}",
+                        )
+                    )
+                    pending.extend(consumed_lines[consumed_pos + 1 :])
+                break
 
             if type_of_import is _ImportType.FROM:
                 import_string = normalize_from_import_string(import_string)
