@@ -3233,8 +3233,15 @@ def test_plone_style() -> None:
         "import unittest\n"
         "import Zope\n"
     )
-    options = {"force_single_line": True, "force_alphabetical_sort": True}  # type: dict[str, Any]
-    assert isort.code(test_input, **options) == test_input
+    assert (
+        isort.code(
+            test_input,
+            force_single_line=True,
+            force_alphabetical_sort=True,
+            lines_between_types=1,
+        )
+        == test_input
+    )
 
 
 def test_third_party_case_sensitive() -> None:
@@ -6136,3 +6143,38 @@ def test_builtin_modules() -> None:
         "from python_none_objects import NoneIterable\n"
     )
     assert isort.code(test_input) == test_output
+
+
+def test_force_alphabetical_sort_with_lines_between_types_issue_1972() -> None:
+    test_input = """
+import one
+import two
+from three import four
+from five import six
+
+HELLO = 'world'
+"""
+    expected_default = """
+from five import six
+from three import four
+import one
+import two
+
+HELLO = 'world'
+"""
+    assert isort.code(test_input, force_alphabetical_sort=True) == expected_default
+
+    # Explicitly setting lines_between_types with force_alphabetical_sort=True adds empty lines
+    expected_two = """
+from five import six
+from three import four
+
+
+import one
+import two
+
+HELLO = 'world'
+"""
+    assert (
+        isort.code(test_input, force_alphabetical_sort=True, lines_between_types=2) == expected_two
+    )

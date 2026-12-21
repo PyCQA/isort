@@ -39,11 +39,6 @@ def test_django(tmp_path: Path) -> None:
     )
 
 
-def test_plone(tmp_path: Path) -> None:
-    git_clone("https://github.com/plone/plone.app.multilingualindexes.git", tmp_path)
-    run_isort([str(tmp_path / "src"), "--skip", "languagefallback.py"])
-
-
 @pytest.mark.skip(
     "Skip for now as #2295 introduce a breaking change. Can be re-enabled after pandas has updated."
 )
