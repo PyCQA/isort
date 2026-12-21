@@ -524,34 +524,25 @@ class Config(_Config):
 
         return False
 
-    def _check_folder_git_ls_files(self, folder: str) -> Path | None:
-        env = {**os.environ, "LANG": "C.UTF-8"}
+    @staticmethod
+    def _git_output(folder: Path, *args: str) -> str:
+        return subprocess.check_output(  # nosec # skipcq: PYL-W1510
+            ["git", "-C", str(folder), *args],
+            encoding="utf-8",
+            env={**os.environ, "LANG": "C.UTF-8"},
+            stderr=subprocess.DEVNULL,
+        )
+
+    def _check_folder_git_ls_files(self, folder: Path) -> Path | None:
         try:
-            topfolder_result = subprocess.check_output(  # nosec # skipcq: PYL-W1510
-                ["git", "-C", folder, "rev-parse", "--show-toplevel"], encoding="utf-8", env=env
-            )
+            topfolder_result = self._git_output(folder, "rev-parse", "--show-toplevel")
         except subprocess.CalledProcessError:
             return None
 
         git_folder = Path(topfolder_result.rstrip()).resolve()
-
-        # files committed to git
-        tracked_files = (
-            subprocess.check_output(  # nosec # skipcq: PYL-W1510
-                ["git", "-C", str(git_folder), "ls-files", "-z"],
-                encoding="utf-8",
-                env=env,
-            )
-            .rstrip("\0")
-            .split("\0")
-        )
-        # files that haven't been committed yet, but aren't ignored
+        tracked_files = self._git_output(git_folder, "ls-files", "-z").rstrip("\0").split("\0")
         tracked_files_others = (
-            subprocess.check_output(  # nosec # skipcq: PYL-W1510
-                ["git", "-C", str(git_folder), "ls-files", "-z", "--others", "--exclude-standard"],
-                encoding="utf-8",
-                env=env,
-            )
+            self._git_output(git_folder, "ls-files", "-z", "--others", "--exclude-standard")
             .rstrip("\0")
             .split("\0")
         )
@@ -570,15 +561,36 @@ class Config(_Config):
         self.git_ls_files[git_folder] = allowed
         return git_folder
 
-    def is_skipped(self, file_path: Path) -> bool:
+    def is_skipped(self, file_path: Path, *, allow_missing: bool = False) -> bool:
         """Returns True if the file and/or folder should be skipped based on current settings."""
         if self._matches_skip(file_path):
             return True
 
-        if not (file_path.is_file() or file_path.is_dir() or file_path.is_symlink()):
-            return True
+        if file_path.is_file() or file_path.is_dir() or file_path.is_symlink():
+            return self._is_gitignored(file_path)
 
-        return self._is_gitignored(file_path)
+        if not allow_missing:
+            return True
+        if not self.skip_gitignore:
+            return False
+
+        absolute_path = Path(os.path.abspath(file_path))
+        existing_folder = next(
+            (parent for parent in absolute_path.parents if parent.is_dir()), None
+        )
+        if existing_folder is None:
+            return False
+        try:
+            self._git_output(
+                existing_folder,
+                "check-ignore",
+                "-q",
+                "--",
+                absolute_path.relative_to(existing_folder).as_posix(),
+            )
+        except (subprocess.CalledProcessError, OSError):
+            return False
+        return True
 
     def _matches_skip(self, file_path: Path) -> bool:
         """Match configured paths, path components, and glob patterns."""
@@ -617,7 +629,7 @@ class Config(_Config):
                 git_folder = folder
                 break
         else:
-            git_folder = self._check_folder_git_ls_files(str(file_path.parent))
+            git_folder = self._check_folder_git_ls_files(file_path.parent)
 
         # git_ls_files are good files you should parse. If you're not in the allow list, skip.
 

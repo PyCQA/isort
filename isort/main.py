@@ -1046,8 +1046,10 @@ def main(argv: Sequence[str] | None = None, stdin: TextIOWrapper | None = None) 
             if file_names == ["-"]
             else os.path.abspath(file_names[0] if file_names else ".")
         )
-        if not os.path.isdir(arguments["settings_path"]):
-            arguments["settings_path"] = os.path.dirname(arguments["settings_path"])
+        while not os.path.isdir(arguments["settings_path"]):
+            arguments["settings_path"] = os.path.dirname(
+                os.path.abspath(arguments["settings_path"])
+            )
 
     config_dict = arguments.copy()
     ask_to_apply = config_dict.pop("ask_to_apply", False)
