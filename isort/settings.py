@@ -286,6 +286,27 @@ def _normalize_derived_overrides(overrides: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
+def _merge_section_titles(
+    combined_config: dict[str, Any],
+    import_headings: dict[str, str],
+    import_footers: dict[str, str],
+) -> None:
+    """Lower-case the dict section keys and fold per-section heading/footer options in."""
+    for option, prefix, overrides in (
+        ("import_headings", IMPORT_HEADING_PREFIX, import_headings),
+        ("import_footers", IMPORT_FOOTER_PREFIX, import_footers),
+    ):
+        titles = combined_config.get(option) or {}
+        merged = {str(section).lower(): str(title) for section, title in titles.items()}
+        if overrides:
+            for config_key in tuple(combined_config):
+                if config_key.startswith(prefix):
+                    combined_config.pop(config_key)
+            merged.update(overrides)
+        if merged:
+            combined_config[option] = merged
+
+
 class Config(_Config):
     def __init__(
         self,
@@ -490,14 +511,7 @@ class Config(_Config):
 
         if known_other:
             combined_config["known_other"] = known_other
-        if import_headings:
-            for import_heading_key in import_headings:
-                combined_config.pop(f"{IMPORT_HEADING_PREFIX}{import_heading_key}")
-            combined_config["import_headings"] = import_headings
-        if import_footers:
-            for import_footer_key in import_footers:
-                combined_config.pop(f"{IMPORT_FOOTER_PREFIX}{import_footer_key}")
-            combined_config["import_footers"] = import_footers
+        _merge_section_titles(combined_config, import_headings, import_footers)
 
         unsupported_config_errors = {}
         for option in set(combined_config.keys()).difference(
