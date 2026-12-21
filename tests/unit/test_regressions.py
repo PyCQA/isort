@@ -3786,3 +3786,32 @@ def test_later_commented_from_import_keeps_its_comment(
     """A later statement for a module holds a single commented name and keeps the comment on it."""
     assert isort.code(source, config=config) == expected
     assert isort.code(expected, config=config) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected", "config"),
+    [
+        (
+            "from typing import (  # noqa\n    Any,\n)\nimport os\n\nprint(Any, os)\n",
+            "from typing import (  # noqa\n    Any,\n)\nimport os\n\nprint(Any, os)\n",
+            isort.Config(float_to_top=True, honor_noqa=True),
+        ),
+        (
+            "from typing import (\n    Any,\n    Callable,\n)\n"
+            "from collections import (\n    ChainMap,\n    Counter,\n)  # noqa\n\n"
+            "print(Any, ChainMap)\n",
+            "from collections import (  # noqa\n    ChainMap,\n    Counter,\n)\n"
+            "from typing import (\n    Any,\n    Callable,\n)\n\n"
+            "print(Any, ChainMap)\n",
+            isort.Config(profile="black", line_length=20, float_to_top=True, honor_noqa=True),
+        ),
+    ],
+)
+def test_float_to_top_keeps_noqa_parenthesized_import_whole(
+    source: str, expected: str, config: isort.Config
+) -> None:
+    """With honor_noqa, a parenthesized import whose opening line ends in noqa is kept as is.
+    float_to_top must place the other imports after its closing line, not inside it.
+    """
+    assert isort.code(source, config=config) == expected
+    assert isort.code(expected, config=config) == expected
