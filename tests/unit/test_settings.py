@@ -494,6 +494,30 @@ def test_editorconfig_tab_indent_follows_tab_width(
     assert loaded_settings["indent"] == expected
 
 
+@pytest.mark.parametrize(
+    ("indent_lines", "expected"),
+    [
+        ("", "    "),
+        ("indent_size = 2\n", "  "),
+        ("indent_size = 0\n", "    "),
+        ("indent_size = unset\n", "    "),
+        ("indent_size = tab\n", "    "),
+        ("indent_size = tab\ntab_width = 2\n", "  "),
+        ("indent_size = tab\ntab_width = unset\n", "    "),
+    ],
+)
+def test_editorconfig_space_indent_size(tmp_path: Path, indent_lines: str, expected: str) -> None:
+    test_config = tmp_path / ".editorconfig"
+    test_config.write_text(
+        f"[*.py]\nindent_style = space\n{indent_lines}max_line_length = 100\n", "utf8"
+    )
+    loaded_settings = settings._get_config_data(
+        str(test_config), sections=settings.CONFIG_SECTIONS[".editorconfig"]
+    )
+    assert loaded_settings["indent"] == expected
+    assert loaded_settings["line_length"] == 100
+
+
 def test_editorconfig_without_sections(tmp_path: Path) -> None:
     test_config = tmp_path / "test_config.editorconfig"
     test_config.write_text("\nroot = true\n", "utf8")

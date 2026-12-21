@@ -925,7 +925,9 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
                 indent_size = tab_width
 
             if indent_style == "space":
-                settings["indent"] = " " * ((indent_size and int(indent_size)) or 4)
+                # A non-numeric size (such as ``unset``) falls back to the default.
+                size = int(indent_size) if indent_size.isdigit() else 0
+                settings["indent"] = " " * (size or 4)
 
             elif indent_style == "tab":
                 settings["indent"] = _editorconfig_tab_indent(indent_size, tab_width)
