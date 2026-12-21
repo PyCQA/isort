@@ -161,4 +161,3 @@ def test_src_path_namespace_package_root_placement(tmp_path: Path) -> None:
     config_explicit = Config(src_paths=[nspkg], namespace_packages=["nspkg"])
     assert place.module("nspkg.sub", config=config_explicit) == sections.FIRSTPARTY
     assert place.module("nspkg", config=config_explicit) == sections.FIRSTPARTY
-

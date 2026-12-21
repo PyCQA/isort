@@ -3566,7 +3566,6 @@ def test_trailing_comma_on_aliased_only_import_does_not_explode_plain_imports_is
     ) == ("from requests import (\n    Z,\n)\n")
 
 
-<<<<<<< HEAD
 def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased() -> None:
     """A plain import that shares its line with an alias was treated as alias-only."""
     assert isort.code("import x as y, a\nimport a as b\n") == (
