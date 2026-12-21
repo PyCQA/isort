@@ -3233,8 +3233,15 @@ def test_plone_style() -> None:
         "import unittest\n"
         "import Zope\n"
     )
-    options = {"force_single_line": True, "force_alphabetical_sort": True, "lines_between_types": 1}
-    assert isort.code(test_input, **options) == test_input
+    assert (
+        isort.code(
+            test_input,
+            force_single_line=True,
+            force_alphabetical_sort=True,
+            lines_between_types=1,
+        )
+        == test_input
+    )
 
 
 def test_third_party_case_sensitive() -> None:
