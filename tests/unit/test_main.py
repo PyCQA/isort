@@ -14,7 +14,7 @@ from hypothesis import strategies as st
 from isort import main
 from isort._version import _VERSION_STRING, _IS_COMPILED
 from isort.exceptions import InvalidSettingsPath
-from isort.settings import DEFAULT_CONFIG, Config
+from isort.settings import Config, DEFAULT_CONFIG, find_all_configs
 from isort.wrap_modes import WrapModes
 from .utils import as_stream
 from io import BytesIO, TextIOWrapper
@@ -299,8 +299,6 @@ def test_resolve_all_configs_absolutizes_relative_config_root(
     then joined directory again and raised FileNotFoundError. Relative directory
     also broke skip_glob matching against absolute file paths.
     """
-    from isort.settings import Config, find_all_configs
-
     project = tmp_path / "project"
     (project / "plugins" / "pkg").mkdir(parents=True)
     (project / "plugins" / "pkg" / "__init__.py").write_text("", encoding="utf-8")
@@ -308,15 +306,10 @@ def test_resolve_all_configs_absolutizes_relative_config_root(
     generated = project / "generated" / "x.py"
     generated.write_text("import os\n", encoding="utf-8")
     (project / "pyproject.toml").write_text(
-        "\n".join(
-            [
-                "[tool.isort]",
-                'sections = ["FUTURE", "STDLIB", "THIRDPARTY", "PLUGINS", "FIRSTPARTY", "LOCALFOLDER"]',
-                'known_plugins = ["plugins/"]',
-                'skip_glob = ["generated*"]',
-                "",
-            ]
-        ),
+        "[tool.isort]\n"
+        'sections = ["FUTURE", "STDLIB", "THIRDPARTY", "PLUGINS", "FIRSTPARTY", "LOCALFOLDER"]\n'
+        'known_plugins = ["plugins/"]\n'
+        'skip_glob = ["generated*"]\n',
         encoding="utf-8",
     )
     main_py = project / "main.py"
