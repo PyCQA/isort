@@ -11,6 +11,7 @@ from ._parse_utils import (
     _ImportType,
     closes_parenthesized_import,
     collect_import_continuation,
+    has_skip_or_split_comment,
     import_type,
     normalize_from_import_string,
     normalize_line,
@@ -243,7 +244,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                 line, import_string, _get_next_line, line_separator
             )
             if any(
-                extra_line.comment and "isort: split" in extra_line.comment
+                extra_line.comment and has_skip_or_split_comment(extra_line.comment)
                 for extra_line in extra_lines
             ):
                 out_lines.append(raw_line)
