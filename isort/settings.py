@@ -575,7 +575,11 @@ class Config(_Config):
             return False
 
         absolute_path = Path(os.path.abspath(file_path))
-        existing_folder = next(parent for parent in absolute_path.parents if parent.is_dir())
+        existing_folder = next(
+            (parent for parent in absolute_path.parents if parent.is_dir()), None
+        )
+        if existing_folder is None:
+            return False
         try:
             self._git_output(
                 existing_folder,
