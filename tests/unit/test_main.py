@@ -309,7 +309,7 @@ def test_main(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     assert json.loads(out)["virtual_env"] == str(tmp_path)
 
     # This should raise an error if an invalid settings path is provided
-    with pytest.raises(SystemExit) as error:
+    with pytest.raises(SystemExit) as exc_info:
         main.main(
             [
                 *base_args[2:],
@@ -318,7 +318,7 @@ def test_main(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
                 "/random-root-folder-that-cant-exist-right?",
             ]
         )
-    assert str(error.value.code).startswith("Error: isort was told to use the settings_path")
+    assert str(exc_info.value.code).startswith("Error: isort was told to use the settings_path")
 
     # Should be able to set settings path to a file
     config_file = tmp_path / ".isort.cfg"
