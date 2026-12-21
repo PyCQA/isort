@@ -222,7 +222,6 @@ class TestConfig:
         assert extended_config.is_skipped(target)
         assert not extended_config.is_skipped(other)
 
-    @pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-qualified paths")
     def test_skip_path_preserves_drive(self, tmp_path: Path) -> None:
         target = tmp_path / "resources.py"
         target.touch()
