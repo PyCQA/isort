@@ -1,12 +1,69 @@
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from isort import code, exceptions, place_module, settings
 from isort.settings import Config
 from isort.wrap_modes import WrapModes
+
+
+@pytest.mark.parametrize("option", ["skip", "extend_skip", "skip_glob", "extend_skip_glob"])
+@pytest.mark.parametrize("input_type", ["list", "string", "iterator", "frozenset"])
+def test_derived_config_collection_skip_overrides(
+    tmp_path: Path, option: str, input_type: str
+) -> None:
+    vendor = tmp_path / "vendor"
+    vendor.mkdir()
+    ignored = vendor / "module.py"
+    ignored.touch()
+    retained = tmp_path / "retained.py"
+    retained.touch()
+    pattern = "vendor/*.py" if option.endswith("glob") else "vendor"
+    values: Any = [pattern]
+    if input_type == "string":
+        values = pattern
+    elif input_type == "iterator":
+        values = iter(values)
+    elif input_type == "frozenset":
+        values = frozenset(values)
+    overrides: dict[str, Any] = {option: values}
+    base = Config(skip=["base_skip"], directory=str(tmp_path), line_length=100)
+    derived = Config(config=base, **overrides)
+
+    assert derived.is_skipped(ignored)
+    assert not derived.is_skipped(retained)
+    assert derived.line_length == 100
+    assert base.skip == frozenset({"base_skip"})
+
+
+@pytest.mark.parametrize("input_type", ["list", "string", "iterator", "frozenset"])
+def test_derived_config_known_module_overrides(input_type: str) -> None:
+    values: Any = ["my_app", "second_app"]
+    if input_type == "string":
+        values = "my_app, second_app"
+    elif input_type == "iterator":
+        values = iter(values)
+    elif input_type == "frozenset":
+        values = frozenset(values)
+    derived = Config(config=Config(), known_first_party=values, src_paths=())
+    assert place_module("my_app", config=derived) == "FIRSTPARTY"
+    assert place_module("second_app", config=derived) == "FIRSTPARTY"
+    assert place_module("unrelated", config=derived) == "THIRDPARTY"
+
+
+def test_derived_config_does_not_retain_mutable_known_input() -> None:
+    names = ["my_app"]
+    derived = Config(config=Config(), known_first_party=names, src_paths=())
+    names.append("unrelated")
+    assert place_module("unrelated", config=derived) == "THIRDPARTY"
+
+
+def test_derived_config_keeps_force_to_top_set_ordering() -> None:
+    derived = Config(config=Config(), force_to_top={"z_module", "a_module"})
+    assert derived.force_to_top == ("a_module", "z_module")
 
 
 class TestConfig:

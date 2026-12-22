@@ -277,6 +277,15 @@ class _Config:
 _DEFAULT_SETTINGS = {**asdict(_Config()), "source": "defaults"}
 
 
+def _normalize_derived_overrides(overrides: dict[str, Any]) -> dict[str, Any]:
+    """Normalize explicit frozenset-valued overrides for a derived configuration."""
+    normalized = overrides.copy()
+    for key, value in overrides.items():
+        if isinstance(_DEFAULT_SETTINGS.get(key), frozenset):
+            normalized[key] = frozenset(_as_list(value) if isinstance(value, str) else value)
+    return normalized
+
+
 class Config(_Config):
     def __init__(
         self,
@@ -285,6 +294,7 @@ class Config(_Config):
         config: _Config | None = None,
         **config_overrides: Any,
     ):
+        """Load settings sources or derive from a configuration with explicit overrides."""
         self._known_patterns: list[tuple[Pattern[str], str]] | None = None
         self._section_comments: tuple[str, ...] | None = None
         self._section_comments_end: tuple[str, ...] | None = None
@@ -295,7 +305,7 @@ class Config(_Config):
 
         if config:
             config_vars = asdict(config).copy()
-            config_vars.update(config_overrides)
+            config_vars.update(_normalize_derived_overrides(config_overrides))
             config_vars["force_to_top"] = _normalize_force_to_top(config_vars["force_to_top"])
             config_vars["py_version"] = config_vars["py_version"].replace("py", "")
             super().__init__(**config_vars)
@@ -745,7 +755,7 @@ def _compile_known_patterns(
     patterns: tuple[str, ...], placement: str
 ) -> tuple[tuple[Pattern[str], str], ...]:
     return tuple(
-        (re.compile("^" + pattern.replace("*", ".*").replace("?", ".?") + "$"), placement)
+        (re.compile("^" + pattern.replace("*", ".*").replace("?", ".") + "$"), placement)
         for pattern in patterns
     )
 
