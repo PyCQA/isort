@@ -1,4 +1,5 @@
 import ast
+import functools
 from collections.abc import Callable
 from typing import Any
 
@@ -46,9 +47,15 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
     variable_name = target.rstrip("+-*/%@&|^<>").rstrip()
     operator = target[len(variable_name) :].strip() + "="
     literal = literal.lstrip()
+    literal_bytes = literal.encode("utf-8")
+    lines = literal_bytes.splitlines(keepends=True)
+    line_starts = [0]
+    for line in lines:
+        line_starts.append(line_starts[-1] + len(line))
+
     try:
         parsed = ast.parse(literal, mode="eval")
-        value = ast.literal_eval(parsed.body)
+        value = _literal_eval(parsed.body, literal_bytes, line_starts)
     except Exception as error:
         raise LiteralParsingFailure(code, error)
 
@@ -57,9 +64,7 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
     # where the parsed literal stops, so everything after it is kept verbatim.
     end_lineno = parsed.body.end_lineno or 1
     end_col_offset = parsed.body.end_col_offset or 0
-    literal_bytes = literal.encode("utf-8")
-    lines = literal_bytes.splitlines(keepends=True)
-    value_end = sum(len(line) for line in lines[: end_lineno - 1]) + end_col_offset
+    value_end = line_starts[end_lineno - 1] + end_col_offset
     preserve_trailing_comma = config.include_trailing_comma and _has_trailing_comma(
         literal_bytes[:value_end].decode("utf-8")
     )
@@ -98,6 +103,83 @@ def register_type(
         return function
 
     return wrap
+
+
+@functools.total_ordering
+class _FString:
+    """Preserves an f-string's original source while allowing string-like sorting."""
+
+    __slots__ = ("sort_key", "source")
+
+    def __init__(self, source: str, sort_key: str) -> None:
+        self.source = source
+        self.sort_key = sort_key
+
+    def __repr__(self) -> str:
+        return self.source
+
+    def __hash__(self) -> int:
+        return hash((_FString, self.source))
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, _FString):
+            return self.source == other.source
+        return NotImplemented
+
+    def __lt__(self, other: object) -> bool:
+        if isinstance(other, _FString):
+            return (self.sort_key, self.source) < (other.sort_key, other.source)
+        if isinstance(other, str):
+            return self.sort_key < other
+        return NotImplemented
+
+
+def _fstring_sort_key(node: ast.JoinedStr) -> str:
+    """Build a string sort key from an f-string's static and formatted segments."""
+    parts: list[str] = []
+    for item in node.values:
+        if isinstance(item, ast.Constant):
+            parts.append(str(item.value))
+        elif isinstance(item, ast.FormattedValue):
+            conversion = f"!{chr(item.conversion)}" if item.conversion != -1 else ""
+            format_spec = (
+                f":{_fstring_sort_key(item.format_spec)}"
+                if isinstance(item.format_spec, ast.JoinedStr)
+                else ""
+            )
+            parts.append(f"{{{ast.unparse(item.value)}{conversion}{format_spec}}}")
+    return "".join(parts)
+
+
+def _node_source(node: ast.expr, literal_bytes: bytes, line_starts: list[int]) -> str:
+    start = line_starts[node.lineno - 1] + node.col_offset
+    end_lineno = node.end_lineno if node.end_lineno is not None else node.lineno
+    end_col_offset = node.end_col_offset if node.end_col_offset is not None else node.col_offset
+    end = line_starts[end_lineno - 1] + end_col_offset
+    return literal_bytes[start:end].decode("utf-8")
+
+
+def _literal_eval(node: ast.expr, literal_bytes: bytes, line_starts: list[int]) -> Any:
+    """Evaluate a literal AST node while preserving f-strings as ``_FString``."""
+    if isinstance(node, ast.JoinedStr):
+        return _FString(_node_source(node, literal_bytes, line_starts), _fstring_sort_key(node))
+    if isinstance(node, ast.Tuple):
+        return tuple(_literal_eval(elt, literal_bytes, line_starts) for elt in node.elts)
+    if isinstance(node, ast.List):
+        return [_literal_eval(elt, literal_bytes, line_starts) for elt in node.elts]
+    if isinstance(node, ast.Set):
+        return {_literal_eval(elt, literal_bytes, line_starts) for elt in node.elts}
+    if isinstance(node, ast.Dict):
+        if len(node.keys) != len(node.values) or any(key is None for key in node.keys):
+            return ast.literal_eval(node)
+        return {
+            _literal_eval(key, literal_bytes, line_starts): _literal_eval(
+                val, literal_bytes, line_starts
+            )
+            for key, val in zip(node.keys, node.values, strict=True)
+            if key is not None
+        }
+    return ast.literal_eval(node)
 
 
 def _has_trailing_comma(literal: str) -> bool:
@@ -158,7 +240,12 @@ def _format_collection(
     if only_element_needs_comma:
         inner += ","
     single_line = f"{open_bracket}{inner}{close_bracket}"
-    if not preserve_trailing_comma and prefix_length + len(single_line) <= config.line_length:
+    if (
+        not preserve_trailing_comma
+        and "\n" not in single_line
+        and "\r" not in single_line
+        and prefix_length + len(single_line) <= config.line_length
+    ):
         return single_line
 
     indent = config.indent
