@@ -36,7 +36,7 @@ jobs:
 
       - &setup-uv 
         name: Install UV
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           version-file: "pyproject.toml"
