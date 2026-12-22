@@ -376,8 +376,12 @@ def process(
                     ):
                         if stripped_line.endswith("\\"):
                             while stripped_line and stripped_line.endswith("\\"):
+                                # A parenthesis left open here is still open on the next line.
+                                unclosed = "(" in stripped_line and ")" not in stripped_line
                                 line = input_stream.readline()
                                 stripped_line = line.strip().split("#")[0]
+                                if unclosed:
+                                    stripped_line = f"({stripped_line}"
                                 import_statement += line
                         else:
                             while ")" not in stripped_line:
