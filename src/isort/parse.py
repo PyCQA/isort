@@ -249,14 +249,9 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                 out_lines.append(raw_line)
                 out_lines.extend(in_lines[statement_index:index])
                 continue
-            # The name before a trailing `as`, when the alias itself is on the next line.
-            alias_source = (
-                line_parts[-2]
-                if type_of_import is _ImportType.FROM
-                and len(line_parts) > 1
-                and line_parts[-1] == "as"
-                else None
-            )
+            # Every name read so far, to tell a line that holds just the alias of a wrapped
+            # `X as` apart from a line that imports a plain name.
+            names = list(line_parts)
             for extra_line in extra_lines:
                 raw_lines.append(extra_line.line)
                 stripped_line = strip_syntax(extra_line.line).strip()
@@ -269,15 +264,13 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                         and " " not in stripped_line.replace(" as ", "")
                     ):
                         comment_key = stripped_line
-                        if alias_source not in (None, stripped_line) and " " not in stripped_line:
-                            # A line with just the alias continues `<alias_source> as`, so the
-                            # comment belongs to that import, not to an import of the bare name.
-                            # (`X as X` is handled by name below, as its alias may be dropped.)
-                            comment_key = f"{alias_source} as {stripped_line}"
+                        if " " not in stripped_line and len(names) > 1 and names[-1] == "as":
+                            aliased_name = names[-2]
+                            # A redundant alias that gets dropped leaves a plain import.
+                            if aliased_name != stripped_line or not config.remove_redundant_aliases:
+                                comment_key = f"{aliased_name} as {stripped_line}"
                         nested_comments[comment_key] = extra_line.comment
-                if stripped_line:
-                    parts = stripped_line.split()
-                    alias_source = parts[-2] if len(parts) > 1 and parts[-1] == "as" else None
+                names.extend(stripped_line.split())
 
             # Preserve original formatting when semicolons appear in import_string but not statement
             if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:
