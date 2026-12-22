@@ -3786,3 +3786,27 @@ def test_later_commented_from_import_keeps_its_comment(
     """A later statement for a module holds a single commented name and keeps the comment on it."""
     assert isort.code(source, config=config) == expected
     assert isort.code(expected, config=config) == expected
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from b import (\\\n    c, d,\n    e, f,\n)\n",
+        "from b import (c, \\\n    d, \\\n    e,\n    f)\n",
+        "from b import \\\n    (\\\n    c, d,\n    e, f)\n",
+        "from b import (\\\n\n    c, d,\n    e, f)\n",
+    ],
+)
+def test_backslash_inside_parentheses_does_not_end_the_import(statement: str) -> None:
+    """An import stays open until its closing parenthesis, also after a backslash."""
+    output = isort.code(f"{statement}import a\n")
+    assert output == "import a\nfrom b import c, d, e, f\n"
+
+    indented = isort.code(f"if x:\n    {statement}    import a\n")
+    assert indented == "if x:\n    import a\n    from b import c, d, e, f\n"
+
+
+def test_unclosed_parenthesis_after_backslash_is_reported() -> None:
+    """A missing closing parenthesis is an error, also when a backslash follows the opening one."""
+    with pytest.raises(isort.exceptions.ExistingSyntaxErrors):
+        isort.code("from b import (\\\n    c,\n    d\n")
