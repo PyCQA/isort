@@ -161,3 +161,24 @@ def test_src_path_namespace_package_root_placement(tmp_path: Path) -> None:
     config_explicit = Config(src_paths=[nspkg], namespace_packages=["nspkg"])
     assert place.module("nspkg.sub", config=config_explicit) == sections.FIRSTPARTY
     assert place.module("nspkg", config=config_explicit) == sections.FIRSTPARTY
+
+
+def test_src_path_root_ignores_sibling_file_and_accepts_init_pyi(tmp_path: Path) -> None:
+    # A sibling acme.py outside src_path must not make acme/ FIRSTPARTY.
+    sibling_root = tmp_path / "sibling" / "acme"
+    sibling_root.mkdir(parents=True)
+    (sibling_root / "pyproject.toml").write_text('[project]\nname = "acme"\n', "utf-8")
+    (sibling_root / "local.py").touch()
+    (tmp_path / "sibling" / "acme.py").touch()
+    assert place.module("acme", config=Config(src_paths=(sibling_root,))) == sections.THIRDPARTY
+
+    # An __init__.pyi marker inside src_path still identifies it as a package.
+    pyi_root = tmp_path / "pyi" / "acme"
+    pyi_root.mkdir(parents=True)
+    (pyi_root / "__init__.pyi").touch()
+    assert place.module("acme", config=Config(src_paths=(pyi_root,))) == sections.FIRSTPARTY
+
+    py_root = tmp_path / "py" / "acme"
+    py_root.mkdir(parents=True)
+    (py_root / "__init__.py").touch()
+    assert place.module("acme", config=Config(src_paths=(py_root,))) == sections.FIRSTPARTY

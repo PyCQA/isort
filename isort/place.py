@@ -162,13 +162,23 @@ def _is_namespace(path: Path, namespace: str, config: Config) -> bool:
     )
 
 
+def _has_package_init(path: Path) -> bool:
+    return exists_case_sensitive(str(path / "__init__.py")) or exists_case_sensitive(
+        str(path / "__init__.pyi")
+    )
+
+
 def _matches_module_or_namespace(path: Path, module_name: str, config: Config) -> bool:
-    return _is_module(path) or _is_namespace(path, module_name, config)
+    return _has_package_init(path) or _is_namespace(path, module_name, config)
 
 
 def _src_path_is_module(src_path: Path, module_name: str, config: Config | None = None) -> bool:
-    if module_name != src_path.name or not exists_case_sensitive(str(src_path)):
+    if (
+        module_name != src_path.name
+        or not src_path.is_dir()
+        or not exists_case_sensitive(str(src_path))
+    ):
         return False
     if config is not None:
         return _matches_module_or_namespace(src_path, module_name, config)
-    return _is_module(src_path)
+    return _has_package_init(src_path)
