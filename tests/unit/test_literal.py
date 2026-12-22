@@ -192,3 +192,75 @@ def test_wrapped_literal_infers_crlf_from_source() -> None:
     result = isort.literal.assignment(code, "tuple", "py", config=Config(profile="black"))
     expected = '__all__ = (\r\n    "name_00",\r\n    "name_01",\r\n)'
     assert result == expected
+
+
+def test_list_with_fstrings_issue_2712() -> None:
+    sorted_code = (
+        "# isort: list\n"
+        "__lazy_modules__ = [\n"
+        '    "contextlib",\n'
+        '    "difflib",\n'
+        '    "os",\n'
+        '    f"{__spec__.parent}._compat",\n'
+        '    f"{__spec__.parent}._util",\n'
+        "]\n"
+    )
+    unsorted_code = (
+        "# isort: list\n"
+        "__lazy_modules__ = [\n"
+        '    "os",\n'
+        '    f"{__spec__.parent}._util",\n'
+        '    "difflib",\n'
+        '    f"{__spec__.parent}._compat",\n'
+        '    "contextlib",\n'
+        "]\n"
+    )
+    assert isort.code(unsorted_code, profile="black") == sorted_code
+    assert isort.code(sorted_code, profile="black") == sorted_code
+
+
+def test_fstring_preserves_source_and_sorts_with_strings() -> None:
+    code = "x = ['beta', f'alpha.{name}', rf'{raw}\\n', F'{val!r:>5}', f'{dbg=}']"
+    result = isort.literal.assignment(code, "list", "py", config=Config(line_length=200))
+    assert result == "x = [f'alpha.{name}', \"beta\", f'{dbg=}', rf'{raw}\\n', F'{val!r:>5}']"
+
+
+def test_fstring_unique_containers_and_distinct_from_plain_strings() -> None:
+    assert (
+        isort.literal.assignment("x = [f'{a}', '{a}', f'{a}']", "unique-list", "py")
+        == "x = [\"{a}\", f'{a}']"
+    )
+    assert (
+        isort.literal.assignment('x = (f"a{{b}}", f"a{b}", f"a{b}")', "unique-tuple", "py")
+        == 'x = (f"a{b}", f"a{{b}}")'
+    )
+    assert (
+        isort.literal.assignment("x = {f'{b}', f'{a}', 'c'}", "set", "py")
+        == "x = {\"c\", f'{a}', f'{b}'}"
+    )
+
+
+def test_fstring_in_dict_keys_and_values() -> None:
+    code = "x = {f'{k2}': f'{v2}', f'{k1}': 'alpha'}"
+    assert (
+        isort.literal.assignment(code, "dict", "py") == "x = {f'{k1}': \"alpha\", f'{k2}': f'{v2}'}"
+    )
+
+
+def test_multiline_fstring_stays_multiline() -> None:
+    code = 'x = [\n    f"""line1\n    {name}""",\n]'
+    assert isort.literal.assignment(code, "list", "py", config=Config(profile="black")) == code
+
+
+def test_fstring_with_invalid_sibling_still_fails() -> None:
+    with pytest.raises(exceptions.LiteralParsingFailure):
+        isort.literal.assignment("x = [f'{a}', invalid_name]", "list", "py")
+    with pytest.raises(exceptions.LiteralParsingFailure):
+        isort.literal.assignment("x = {**other, 'a': f'{a}'}", "dict", "py")
+
+
+def test_fstring_compared_with_non_string_raises_type_error() -> None:
+    with pytest.raises(TypeError):
+        isort.literal.assignment("x = [1, f'{a}']", "list", "py")
+    with pytest.raises(TypeError):
+        isort.literal.assignment("x = [f'{a}', 1]", "list", "py")
