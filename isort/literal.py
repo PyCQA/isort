@@ -21,6 +21,8 @@ def assignments(code: str) -> str:
         if " = " not in line:
             raise AssignmentsFormatMismatch(code)
         variable_name, value = line.lstrip().split(" = ", 1)
+        if not value.endswith(("\r", "\n")):
+            value += _infer_line_separator(code, "")
         values[variable_name] = value
 
     return "".join(
