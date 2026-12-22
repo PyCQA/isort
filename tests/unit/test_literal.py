@@ -34,6 +34,20 @@ def test_list_uses_double_quotes() -> None:
     assert isort.literal.assignment("x = ['b', 'a']", "list", "py") == 'x = ["a", "b"]'
 
 
+@pytest.mark.parametrize(
+    ("literal", "expected"),
+    [
+        ("[...]", "[...]"),
+        ("[('z', ...), ('a', ...)]", "[('a', ...), ('z', ...)]"),
+        ("[{'Ellipsis': [..., 'Ellipsis']}]", "[{'Ellipsis': [..., 'Ellipsis']}]"),
+    ],
+)
+def test_ellipsis_stays_a_literal(literal: str, expected: str) -> None:
+    result = isort.code(f"# isort: list\nitems = {literal}\n")
+    assert result == f"# isort: list\nitems = {expected}\n"
+    assert isort.code(result) == result
+
+
 def test_augmented_assignment_keeps_its_operator() -> None:
     assert isort.literal.assignment("x += ['b', 'a']", "list", "py") == 'x += ["a", "b"]'
     assert isort.literal.assignment("x |= {'b', 'a'}", "set", "py") == 'x |= {"a", "b"}'
