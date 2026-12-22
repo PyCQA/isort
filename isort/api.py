@@ -83,7 +83,7 @@ def sort_code_string(
       TextIO stream is provided results will be written to it, otherwise no diff will be computed.
     - ****config_kwargs**: Any config modifications.
     """
-    input_stream = StringIO(code)
+    input_stream = StringIO(code, newline="")
     output_stream = StringIO()
     config = _config(path=file_path, config=config, **config_kwargs)
     sort_stream(
@@ -122,7 +122,7 @@ def check_code_string(
     """
     config = _config(path=file_path, config=config, **config_kwargs)
     return check_stream(
-        StringIO(code),
+        StringIO(code, newline=""),
         show_diff=show_diff,
         extension=extension,
         config=config,
@@ -158,7 +158,7 @@ def sort_stream(
     extension = extension or (file_path and file_path.suffix.lstrip(".")) or "py"
     if show_diff:
         _output_stream = StringIO()
-        _input_stream = StringIO(input_stream.read())
+        _input_stream = StringIO(input_stream.read(), newline="")
         changed = sort_stream(
             input_stream=_input_stream,
             output_stream=_output_stream,
@@ -199,7 +199,7 @@ def sort_stream(
                     f"{content_source} Python AST errors found but ignored due to Cython extension",
                     stacklevel=2,
                 )
-        input_stream = StringIO(file_content)
+        input_stream = StringIO(file_content, newline="")
 
         if not output_stream.readable():
             _internal_output = StringIO()
@@ -258,7 +258,7 @@ def check_stream(
     config = _config(path=file_path, config=config, **config_kwargs)
 
     if show_diff:
-        input_stream = StringIO(input_stream.read())
+        input_stream = StringIO(input_stream.read(), newline="")
 
     with open(os.devnull, "w", encoding="utf-8") as devnull:
         changed: bool = sort_stream(
@@ -283,7 +283,7 @@ def check_stream(
         input_stream.seek(0)
         file_contents = input_stream.read()
         sort_stream(
-            input_stream=StringIO(file_contents),
+            input_stream=StringIO(file_contents, newline=""),
             output_stream=output_stream,
             extension=extension,
             config=config,
@@ -515,7 +515,7 @@ def find_imports_in_code(
     - ****config_kwargs**: Any config modifications.
     """
     yield from find_imports_in_stream(
-        input_stream=StringIO(code),
+        input_stream=StringIO(code, newline=""),
         config=config,
         file_path=file_path,
         unique=unique,
