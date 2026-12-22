@@ -75,16 +75,10 @@ def _src_path(
     namespace = ".".join(new_prefix)
 
     for src_path in src_paths:
-        module_path = (src_path / root_module_name).resolve()
-        if not prefix and not module_path.is_dir() and src_path.name == root_module_name:
-            module_path = src_path.resolve()
-        if nested_module and (
-            namespace in config.namespace_packages
-            or (
-                config.auto_identify_namespace_packages
-                and _is_namespace_package(module_path, config.supported_extensions)
-            )
-        ):
+        module_path = _resolve_src_module_path(
+            src_path, root_module_name, prefix, nested_module, config
+        )
+        if nested_module and _is_namespace(module_path, namespace, config):
             placement = _src_path(nested_module[0], config, (module_path,), new_prefix)
             if placement is not None:
                 return placement
@@ -92,11 +86,29 @@ def _src_path(
         if (
             _is_module(module_path)
             or _is_package(module_path)
-            or _src_path_is_module(src_path, root_module_name)
+            or _src_path_is_module(src_path, root_module_name, config)
         ):
             return (sections.FIRSTPARTY, f"Found in one of the configured src_paths: {src_path}.")
 
     return None
+
+
+def _resolve_src_module_path(
+    src_path: Path,
+    root_module_name: str,
+    prefix: tuple[str, ...],
+    nested_module: list[str],
+    config: Config,
+) -> Path:
+    module_path = (src_path / root_module_name).resolve()
+    if (
+        not prefix
+        and not module_path.is_dir()
+        and src_path.name == root_module_name
+        and (nested_module or _matches_module_or_namespace(src_path, root_module_name, config))
+    ):
+        return src_path.resolve()
+    return module_path
 
 
 def _is_module(path: Path) -> bool:
@@ -143,7 +155,30 @@ def _is_namespace_package(path: Path, src_extensions: frozenset[str]) -> bool:
     return True
 
 
-def _src_path_is_module(src_path: Path, module_name: str) -> bool:
-    return (
-        module_name == src_path.name and src_path.is_dir() and exists_case_sensitive(str(src_path))
+def _is_namespace(path: Path, namespace: str, config: Config) -> bool:
+    return namespace in config.namespace_packages or (
+        config.auto_identify_namespace_packages
+        and _is_namespace_package(path, config.supported_extensions)
     )
+
+
+def _has_package_init(path: Path) -> bool:
+    return exists_case_sensitive(str(path / "__init__.py")) or exists_case_sensitive(
+        str(path / "__init__.pyi")
+    )
+
+
+def _matches_module_or_namespace(path: Path, module_name: str, config: Config) -> bool:
+    return _has_package_init(path) or _is_namespace(path, module_name, config)
+
+
+def _src_path_is_module(src_path: Path, module_name: str, config: Config | None = None) -> bool:
+    if (
+        module_name != src_path.name
+        or not src_path.is_dir()
+        or not exists_case_sensitive(str(src_path))
+    ):
+        return False
+    if config is not None:
+        return _matches_module_or_namespace(src_path, module_name, config)
+    return _has_package_init(src_path)
