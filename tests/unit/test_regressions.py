@@ -3657,6 +3657,22 @@ def test_comment_kept_on_the_wrapped_alias_it_was_written_on() -> None:
     )
     assert isort.code(expected_output) == expected_output
 
+    # The same name can be imported plainly in the same statement, before or after the alias.
+    expected_output = "from pkg import a\nfrom pkg import a as a  # type: ignore[attr-defined]\n"
+    for test_input in (
+        "from pkg import (a, a as\n    a)  # type: ignore[attr-defined]\n",
+        "from pkg import a, a as \\\n    a  # type: ignore[attr-defined]\n",
+        "from pkg import (\n    a\n    as\n    a,  # type: ignore[attr-defined]\n    a)\n",
+    ):
+        assert isort.code(test_input) == expected_output
+    assert isort.code(expected_output) == expected_output
+
+    # A redundant alias that is removed leaves its comment on the plain import.
+    assert (
+        isort.code("from pkg import (a as\n    a)  # comment\n", remove_redundant_aliases=True)
+        == "from pkg import a  # comment\n"
+    )
+
 
 @pytest.mark.parametrize(
     "closing_line",
