@@ -416,10 +416,9 @@ def process(
                             or " cimport " in import_statement
                             or " cimport*" in import_statement
                             or " cimport(" in import_statement
-                            or (
-                                ".cimport" in import_statement
-                                and "cython.cimports" not in import_statement
-                            )  # Allow pure python imports. See #2062
+                            # `from .cimport a`, but not a module named like
+                            # `.cimport_utils` or `cython.cimports` (#2062)
+                            or any(f".cimport{c}" in import_statement for c in (" ", "*", "("))
                         ):
                             cimport_statement = True
 
