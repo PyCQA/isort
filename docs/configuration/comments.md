@@ -1,11 +1,8 @@
 # Comments
 
-isort treats comments as part of the import statement or import item they
-annotate. Comments move with that statement when it is sorted and are not used
-to calculate the sort order.
-
-A comment on its own line immediately above an import stays attached to that
-import, even when another comment ends up above it after sorting:
+isort does not sort comments independently. Comments are emitted together with
+the import block, and a comment written above one import can end up above a
+different import after sorting:
 
 ```python
 # comment for b
@@ -22,6 +19,10 @@ becomes:
 import a
 import b
 ```
+
+Here the comment for ``b`` ends up above the sorted block rather than next to
+``import b``. The exact placement depends on the surrounding imports, so a
+comment should not be relied on to stay attached to a particular import.
 
 When an import is split across multiple lines, comments inside the parentheses
 are moved to the first line of the resulting statement. For example, with
