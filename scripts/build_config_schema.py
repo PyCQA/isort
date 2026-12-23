@@ -25,7 +25,7 @@ NO_DEFAULT = {"formatter", "known_standard_library", "multi_line_output", "src_p
 
 STRING = {"type": "string"}
 # isort also splits a single comma or newline separated string into a list
-STRING_LIST = {"anyOf": [{"type": "array", "items": STRING}, STRING]}
+STRING_LIST = {"type": ["array", "string"], "items": STRING}
 STRING_MAP = {"type": "object", "additionalProperties": STRING}
 TYPES: dict[object, dict[str, Any]] = {
     bool: {"type": "boolean"},

@@ -39,32 +39,24 @@
       "default": "3"
     },
     "force_to_top": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Force specific imports to the top of their appropriate section.",
       "default": []
     },
     "skip": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Files that isort should skip over. If you want to skip multiple files you should specify twice: --skip file1 --skip file2. Values can be file names, directory names or file paths. To skip all files in a nested path use --skip-glob.",
       "default": [
         ".bzr",
@@ -89,47 +81,35 @@
       ]
     },
     "extend_skip": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Extends --skip to add additional files that isort should skip over. If you want to skip multiple files you should specify twice: --skip file1 --skip file2. Values can be file names, directory names or file paths. To skip all files in a nested path use --skip-glob.",
       "default": []
     },
     "skip_glob": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Files that isort should skip over.",
       "default": []
     },
     "extend_skip_glob": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Additional files that isort should skip over (extending --skip-glob).",
       "default": []
     },
@@ -154,17 +134,13 @@
       "default": ""
     },
     "sections": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "default": [
         "FUTURE",
         "STDLIB",
@@ -179,93 +155,69 @@
       "default": false
     },
     "known_future_library": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Force isort to recognize a module as part of Python's internal future compatibility libraries. WARNING: this overrides the behavior of __future__ handling and therefore can result in code that can't execute. If you're looking to add dependencies such as six, a better option is to create another section below --future using custom sections. See: https://github.com/PyCQA/isort#custom-sections-and-ordering and the discussion here: https://github.com/PyCQA/isort/issues/1463.",
       "default": [
         "__future__"
       ]
     },
     "known_third_party": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Force isort to recognize a module as being part of a third party library.",
       "default": []
     },
     "known_first_party": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Force isort to recognize a module as being part of the current python project.",
       "default": []
     },
     "known_local_folder": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Force isort to recognize a module as being a local folder. Generally, this is reserved for relative imports (from . import module).",
       "default": []
     },
     "known_standard_library": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Force isort to recognize a module as part of Python's standard library."
     },
     "extra_standard_library": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Extra modules to be included in the list of ones in Python's standard library.",
       "default": []
     },
@@ -299,17 +251,13 @@
       "description": "Multi line output (0-grid, 1-vertical, 2-hanging, 3-vert-hanging, 4-vert-grid, 5-vert-grid-grouped, 6-deprecated-alias-for-5, 7-noqa, 8-vertical-hanging-indent-bracket, 9-vertical-prefix-from-module-import, 10-hanging-indent-with-parentheses)."
     },
     "forced_separate": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Force specified sub modules to show separately. To specify multiple modules, use the argument multiple times: --forced-separate typing --forced-separate six.",
       "default": []
     },
@@ -336,46 +284,34 @@
       "default": false
     },
     "length_sort_sections": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "default": []
     },
     "add_imports": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Adds the specified import line to all files, automatically determining correct placement.",
       "default": []
     },
     "remove_imports": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Removes the specified import from all files.",
       "default": []
     },
@@ -395,17 +331,13 @@
       "default": false
     },
     "single_line_exclusions": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "One or more modules to exclude from the single line rule.",
       "default": []
     },
@@ -528,17 +460,13 @@
       "default": false
     },
     "separate_packages": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "default": []
     },
     "ignore_whitespace": {
@@ -547,17 +475,13 @@
       "default": false
     },
     "no_lines_before": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Sections which should not be split with previous by empty lines",
       "default": []
     },
@@ -613,17 +537,13 @@
       "default": false
     },
     "src_paths": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Add an explicitly defined source path (modules within src paths have their imports automatically categorized as first_party). Glob expansion (`*` and `**`) is supported for this option."
     },
     "remove_redundant_aliases": {
@@ -651,17 +571,13 @@
       "default": false
     },
     "treat_comments_as_code": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Tells isort to treat the specified single line comment(s) as if they are code.",
       "default": []
     },
@@ -671,17 +587,13 @@
       "default": false
     },
     "supported_extensions": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Specifies what extensions isort can be run against.",
       "default": [
         "pxd",
@@ -691,62 +603,46 @@
       ]
     },
     "blocked_extensions": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "description": "Specifies what extensions isort can never be run against.",
       "default": [
         "pex"
       ]
     },
     "constants": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "default": []
     },
     "classes": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "default": []
     },
     "variables": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "default": []
     },
     "dedup_headings": {
@@ -774,17 +670,13 @@
       "default": true
     },
     "namespace_packages": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
+      "type": [
+        "array",
+        "string"
       ],
+      "items": {
+        "type": "string"
+      },
       "default": []
     },
     "follow_links": {
@@ -852,17 +744,13 @@
   },
   "patternProperties": {
     "^known_": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "type": "string"
-        }
-      ]
+      "type": [
+        "array",
+        "string"
+      ],
+      "items": {
+        "type": "string"
+      }
     },
     "^import_heading_": {
       "type": "string"
