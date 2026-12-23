@@ -1,5 +1,6 @@
 """Defines parsing functions used by isort for parsing import definitions"""
 
+import re
 from collections import OrderedDict, defaultdict
 from functools import partial
 from itertools import chain
@@ -48,6 +49,58 @@ def _infer_line_separator(contents: str | None, configured: str) -> str:
     if "\r" in contents:
         return "\r"
     return "\n"
+
+
+_TYPE_IGNORE = re.compile(r"(type:\s*ignore)(?:\s*\[([^\]]*)\])?(?!\w)(.*)")
+_NOQA = re.compile(r"(noqa)(?::\s*([A-Z]+[0-9]+(?:[,\s]+[A-Z]+[0-9]+)*))?(?!\w)(.*)", re.IGNORECASE)
+_NOSEC = re.compile(r"(nosec)(?::?\s*(B[0-9]+(?:[,\s]+B[0-9]+)*))?(?!\w)(.*)")
+_PYLINT = re.compile(r"(pylint:\s*disable)\s*=\s*([\w-]+(?:\s*,\s*[\w-]+)*)(.*)")
+
+
+def _merge_suppressions(first: str, second: str) -> list[str] | None:
+    """Merge two suppressions for the same tool, as tools only read one per line."""
+    for pattern, with_codes in (
+        (_TYPE_IGNORE, "type: ignore[{}]"),
+        (_NOQA, "noqa: {}"),
+        (_NOSEC, "nosec {}"),
+        (_PYLINT, "pylint: disable={}"),
+    ):
+        old, new = pattern.match(first), pattern.match(second)
+        if old and new:
+            extra = list(dict.fromkeys(filter(None, (old[3], new[3]))))
+            if old[2] and new[2]:
+                codes = dict.fromkeys(re.split(r"[,\s]+", f"{old[2].strip()},{new[2].strip()}"))
+                return [with_codes.format(", ".join(codes)) + "".join(extra)]
+            # One of them has no codes we can read, so only the bare form covers both. Its other
+            # text moves to a comment of its own, or it could be read as the only codes.
+            return [old[1], *filter(None, (text.lstrip(" :;,") for text in extra))]
+    return None
+
+
+def _merge_repeated_import_comments(comments: list[str]) -> str:
+    """Join the comments of a plain import that is written more than once.
+
+    Each one stays a comment of its own, as many tools only read a directive right after a
+    ``#``. ``type: ignore`` only works in the first one.
+    """
+    unique_comments = list(dict.fromkeys(filter(None, comments)))
+    if len(unique_comments) < 2:
+        return "".join(unique_comments)
+
+    parts = unique_comments[0].split("  # ")
+    for comment in unique_comments[1:]:
+        for new in comment.split("  # "):
+            if new in parts:
+                continue
+            for index, part in enumerate(parts):
+                merged = _merge_suppressions(part, new)
+                if merged is not None:
+                    parts[index : index + 1] = merged
+                    break
+            else:
+                parts.append(new)
+    parts.sort(key=lambda part: not _TYPE_IGNORE.match(part))
+    return "  # ".join(parts)
 
 
 ParsedImports = TypedDict(
@@ -383,8 +436,11 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                 for import_name in just_imports:
                     associated_comment = nested_comments.get(import_name)
                     if associated_comment is not None:
-                        categorized_comments["nested"].setdefault(import_from, {})[import_name] = (
-                            associated_comment
+                        nested_for_module = categorized_comments["nested"].setdefault(
+                            import_from, {}
+                        )
+                        nested_for_module[import_name] = _merge_repeated_import_comments(
+                            [nested_for_module.get(import_name, ""), associated_comment]
                         )
                         if associated_comment in comments:  # pragma: no branch
                             comments.pop(comments.index(associated_comment))
@@ -462,6 +518,11 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
 
                 for module in just_imports:
                     if comments:
+                        existing_comments = categorized_comments["straight"].get(module)
+                        if existing_comments:
+                            comments = [
+                                _merge_repeated_import_comments(existing_comments + comments)
+                            ]
                         categorized_comments["straight"][module] = comments
                         comments = []
 
