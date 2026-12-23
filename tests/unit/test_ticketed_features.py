@@ -1661,3 +1661,23 @@ def test_import_headings_dict_accepts_canonical_section_case() -> None:
         isort.code("import django\nimport os\n", import_footers={"THIRDPARTY": "External footer"})
         == "import os\n\nimport django\n\n# External footer\n"
     )
+
+
+def test_import_headings_dict_normalized_on_derived_config() -> None:
+    """A config derived from another one normalises the section-title dict keys too.
+
+    The copy-config path returns before the settings-file normalisation, so
+    `Config(config=Config(), import_headings={"THIRDPARTY": "External"})` used to
+    keep the upper-case key and output.py's lower-case lookup ignored it.
+    See: https://github.com/PyCQA/isort/issues/2826
+    """
+    base = Config()
+    config = Config(config=base, import_headings={"THIRDPARTY": "External"})
+    assert config.import_headings == {"thirdparty": "External"}
+    assert (
+        isort.code("import django\nimport os\n", config=config)
+        == "import os\n\n# External\nimport django\n"
+    )
+
+    footer_config = Config(config=base, import_footers={"THIRDPARTY": "External footer"})
+    assert footer_config.import_footers == {"thirdparty": "External footer"}
