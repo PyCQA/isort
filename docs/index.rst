@@ -28,6 +28,7 @@ Home
 
     configuration/action_comments
     configuration/add_or_remove_imports
+    configuration/comments
     configuration/black_compatibility
     Config files <configuration/config_files>
     configuration/custom_sections_and_ordering
