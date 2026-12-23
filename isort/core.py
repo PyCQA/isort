@@ -507,7 +507,7 @@ def process(
                     additions = [
                         addition
                         for addition in add_imports
-                        if addition.startswith("from __future__ import")
+                        if addition.startswith("from __future__ import ")
                     ]
                 else:
                     additions = add_imports
