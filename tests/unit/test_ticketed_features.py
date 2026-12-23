@@ -216,17 +216,88 @@ import os
 """
     )
 
-    # issue 1838: don't append in middle of class
-    assert isort.check_code(
-        '''class C:
+    # issue 1838: don't append in middle of class. The added ``__future__``
+    # import belongs at the top of the file instead, exactly as in default
+    # mode (see also issue 1970).
+    assert (
+        isort.code(
+            '''class C:
     """a
 
     """
     # comment
 ''',
-        append_only=True,
-        add_imports=["from __future__ import annotations"],
-        show_diff=True,
+            append_only=True,
+            add_imports=["from __future__ import annotations"],
+        )
+        == '''from __future__ import annotations
+
+
+class C:
+    """a
+
+    """
+    # comment
+'''
+    )
+
+
+def test_append_only_future_import_placed_before_code_issue_1970() -> None:
+    """Test to ensure an added ``__future__`` import is placed before other code
+    in append-only mode, even when the first import section only starts after
+    code, since ``__future__`` imports must occur at the beginning of the file.
+    See: https://github.com/pycqa/isort/issues/1970.
+    """
+    test_input = """#!/usr/bin/env python3
+
+if __name__ == '__main__':
+    import gevent.monkey
+    gevent.monkey.patch_all()
+
+import sys
+
+print('silly example', file=sys.stderr)
+"""
+    assert (
+        isort.code(
+            test_input,
+            append_only=True,
+            add_imports=["from __future__ import annotations"],
+        )
+        == """#!/usr/bin/env python3
+
+from __future__ import annotations
+
+if __name__ == '__main__':
+    import gevent.monkey
+    gevent.monkey.patch_all()
+
+import sys
+
+print('silly example', file=sys.stderr)
+"""
+    )
+
+    # Other added imports still wait for the first real import section.
+    assert (
+        isort.code(
+            test_input,
+            append_only=True,
+            add_imports=["from __future__ import annotations", "import os"],
+        )
+        == """#!/usr/bin/env python3
+
+from __future__ import annotations
+
+if __name__ == '__main__':
+    import gevent.monkey
+    gevent.monkey.patch_all()
+
+import os
+import sys
+
+print('silly example', file=sys.stderr)
+"""
     )
 
 
