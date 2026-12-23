@@ -1,4 +1,5 @@
 import os
+import subprocess
 from pathlib import Path
 from subprocess import CompletedProcess
 from unittest.mock import MagicMock, patch
@@ -20,6 +21,8 @@ def test_git_hook(src_dir: str) -> None:
         run_mock.assert_called_once()
         assert run_mock.call_args[0][0] == [
             "git",
+            "-c",
+            "core.quotePath=false",
             "diff-index",
             "--cached",
             "--name-only",
@@ -34,6 +37,8 @@ def test_git_hook(src_dir: str) -> None:
         run_mock.assert_called_once()
         assert run_mock.call_args[0][0] == [
             "git",
+            "-c",
+            "core.quotePath=false",
             "diff-index",
             "--name-only",
             "--diff-filter=ACMRTUXB",
@@ -136,7 +141,7 @@ def test_git_hook_uses_the_configuration_file_specified_in_settings_path(tmp_pat
 
     files_modified = [str(modified_file_path.absolute())]
     with patch("isort.hooks.get_lines", MagicMock(return_value=files_modified)):
-        with patch("isort.hooks.get_output", MagicMock(return_value="")):
+        with patch("isort.hooks.get_source", MagicMock(return_value="")):
             with patch("isort.api.check_code_string", MagicMock()) as run_mock:
                 hooks.git_hook(settings_file=str(configuration_file_path))
 
@@ -155,3 +160,42 @@ def test_git_hook_lazy_respects_skip(tmp_path: Path) -> None:
         assert hooks.git_hook(lazy=True, modify=True, strict=True) == 0
 
     assert skipped.read_text("utf8") == "import b\nimport a\n"
+
+
+def test_git_hook_file_name_that_is_not_utf8() -> None:
+    with patch(
+        "subprocess.run",
+        return_value=CompletedProcess("command", returncode=0, stdout=b"caf\xe9.txt\n"),
+    ):
+        assert hooks.git_hook(strict=True) == 0
+
+
+def _git(*args: str) -> None:
+    identity = ["-c", "user.name=isort", "-c", "user.email=isort@example.com"]
+    subprocess.run(["git", *identity, "-c", "commit.gpgsign=false", *args], check=True)
+
+
+@pytest.mark.parametrize(
+    ("name", "source", "errors"),
+    [
+        ("caf\u00e9.py", b"import sys\nimport os\n", 1),
+        (
+            "latin.py",
+            "# coding: latin-1\nimport os\nimport sys\n\nx = '\u00e9'\n".encode("latin-1"),
+            0,
+        ),
+        ("cookie.py", b"# coding: nope\nimport os\nimport sys\n", 0),
+    ],
+)
+def test_git_hook_non_ascii(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, source: bytes, errors: int
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _git("init", "-q")
+    _git("commit", "-q", "--allow-empty", "-m", "initial")
+    # A sorted ASCII name comes first, so the settings path does not depend on `name`
+    (tmp_path / "a.py").write_text("import os\n", "utf8")
+    (tmp_path / name).write_bytes(source)
+    _git("add", ".")
+
+    assert hooks.git_hook(strict=True) == errors
