@@ -3786,3 +3786,70 @@ def test_later_commented_from_import_keeps_its_comment(
     """A later statement for a module holds a single commented name and keeps the comment on it."""
     assert isort.code(source, config=config) == expected
     assert isort.code(expected, config=config) == expected
+
+
+@pytest.mark.parametrize("statement", ["import a", "from m import a"])
+@pytest.mark.parametrize(
+    ("first", "second", "merged"),
+    [
+        ("one", "two", "one  # two"),
+        # directives stop working when they share a comment with other text
+        ("noqa: F401", "needed by b", "noqa: F401  # needed by b"),
+        ("needed by b", "noqa: F401", "needed by b  # noqa: F401"),
+        ("nosec", "needed by b", "nosec  # needed by b"),
+        ("needed by b", "nosec", "needed by b  # nosec"),
+        ("pragma: no cover", "needed by b", "pragma: no cover  # needed by b"),
+        ("needed by b", "pragma: no cover", "needed by b  # pragma: no cover"),
+        ("needed by b; noqa", "noqa", "needed by b; noqa  # noqa"),
+        # tools only read one of their own directives per line
+        ("noqa: F401", "noqa: E402", "noqa: F401, E402"),
+        ("noqa: F401 needed by b", "noqa: E402", "noqa: F401, E402 needed by b"),
+        ("noqa: F401", "noqa", "noqa"),
+        ("type: ignore[a]", "type: ignore[b]", "type: ignore[a, b]"),
+        ("nosec B403", "nosec B404", "nosec B403, B404"),
+        ("pylint: disable=a", "pylint: disable=b", "pylint: disable=a, b"),
+        ("nosec B404 pickle", "nosec B403", "nosec B404, B403 pickle"),
+        ("type: ignore[a]", "type: ignore [b]", "type: ignore[a, b]"),
+        # codes that cannot be read must not end up as the only ones
+        ("nosec assert_used", "nosec B404", "nosec  # assert_used"),
+        ("nosec pickle", "nosec B404", "nosec  # pickle"),
+        ("nosec B404", "nosec needed by b", "nosec  # needed by b"),
+        ("noqa: F401", "noqa : E401", "noqa  # E401"),
+        ("noqa : E401", "noqa: F401", "noqa  # E401"),
+    ],
+)
+def test_comments_on_repeated_imports_are_kept(
+    statement: str, first: str, second: str, merged: str
+) -> None:
+    """Ensure isort keeps every comment when the same plain import is written more than once."""
+    output = isort.code(f"{statement}  # {first}\n{statement}  # {second}\n")
+    assert output == f"{statement}  # {merged}\n"
+    assert isort.code(output) == output
+
+
+def test_same_comment_on_repeated_imports_is_not_doubled() -> None:
+    """Ensure a comment repeated on the same import is written once."""
+    assert isort.code("import a  # noqa\nimport a  # noqa\n") == "import a  # noqa\n"
+    assert isort.code("import a  # type: ignore\nimport a  # noqa\nimport a  # noqa\n") == (
+        "import a  # type: ignore  # noqa\n"
+    )
+    assert isort.code("from m import a  # noqa\nfrom m import a  # noqa\n") == (
+        "from m import a  # noqa\n"
+    )
+
+
+def test_comment_without_a_different_one_to_merge_is_unchanged() -> None:
+    """Ensure a comment holding a second ``#`` is left alone when there is nothing to merge."""
+    for statement in ("import a", "from m import a"):
+        line = f"{statement}  # Added in 3.13.  # type: ignore\n"
+        assert isort.code(line) == line
+        assert isort.code(line * 2) == line
+
+
+def test_type_ignore_on_repeated_imports_stays_first() -> None:
+    """Ensure a ``type: ignore`` still applies after another comment is merged into it."""
+    for first, second in (("noqa: F401", "type: ignore"), ("type: ignore", "noqa: F401")):
+        for statement in ("import a", "from m import a"):
+            output = isort.code(f"{statement}  # {first}\n{statement}  # {second}\n")
+            assert output == f"{statement}  # type: ignore  # noqa: F401\n"
+            assert isort.code(output) == output
