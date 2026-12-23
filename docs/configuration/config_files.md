@@ -43,6 +43,10 @@ profile = "hug"
 src_paths = ["isort", "test"]
 ```
 
+A [JSON Schema](https://github.com/PyCQA/isort/blob/main/docs/configuration/isort.schema.json) of the
+`[tool.isort]` table is available for editors and validators. It is generated from isort's configuration
+by `scripts/build_config_schema.py`.
+
 ## setup.cfg
 
 `setup.cfg` can be thought of as the precursor to `pyproject.toml`. While isort and newer tools are increasingly moving to pyproject.toml, if you rely on many tools that
