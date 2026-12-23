@@ -329,6 +329,14 @@ class Config(_Config):
             config_vars.update(_normalize_derived_overrides(config_overrides))
             config_vars["force_to_top"] = _normalize_force_to_top(config_vars["force_to_top"])
             config_vars["py_version"] = config_vars["py_version"].replace("py", "")
+            # The section-title lookups in output.py use lower-case section names,
+            # so normalise the dict keys here too rather than only on the full
+            # settings-file path.
+            for option in ("import_headings", "import_footers"):
+                titles = config_vars.get(option) or {}
+                config_vars[option] = {
+                    str(section).lower(): str(title) for section, title in titles.items()
+                }
             super().__init__(**config_vars)
             return
 
