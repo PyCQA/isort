@@ -46,7 +46,7 @@ Because `*` can match directory separators, `docs/*` also matches
 
 isort skips common build, cache, and virtual environment directories by
 default, including `build`, `dist`, `.venv`, `venv`, `.tox`, `.nox`, `.git`,
-`__pycache__`, and `node_modules`. These names are skipped even when they
+`.mypy_cache`, and `node_modules`. These names are skipped even when they
 contain Python packages. Run `isort --verbose` to see which paths were skipped.
 
 To sort a package whose name is one of the defaults, override `skip` with the
