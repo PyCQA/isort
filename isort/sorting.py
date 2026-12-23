@@ -21,6 +21,7 @@ def module_key(
         module_name = sep.join(match.groups())
 
     prefix = ""
+    original_name = module_name
     if ignore_case:
         module_name = module_name.lower()
     else:
@@ -52,8 +53,9 @@ def module_key(
     _length_sort_maybe = (
         str(len(module_name)).zfill(6) + module_name if length_sort else module_name
     )
-    if module_name in config.force_to_top:
-        top_prefix = f"A{config.force_to_top.index(module_name):05d}_"
+    forced_name = original_name if original_name in config.force_to_top else module_name
+    if forced_name in config.force_to_top:
+        top_prefix = f"A{config.force_to_top.index(forced_name):05d}_"
     else:
         top_prefix = "B"
     return f"{top_prefix}{prefix}{_length_sort_maybe}"
