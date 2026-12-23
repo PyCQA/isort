@@ -461,6 +461,13 @@ def test_line_length_accepts_infinity() -> None:
     )
 
 
+def test_other_int_settings_still_coerce() -> None:
+    """The float exemption is only for line_length; other int settings stay strict."""
+    config = Config(lines_between_types=1.5, force_grid_wrap=2.0)
+    assert config.lines_between_types == 1
+    assert config.force_grid_wrap == 2
+
+
 def test_get_config_data_with_toml_and_utf8(tmp_path: Path) -> None:
     test_config = tmp_path / "pyproject.toml"
     # Exception: UnicodeDecodeError: 'gbk' codec can't decode byte 0x84 in position 57
