@@ -6,6 +6,7 @@ import warnings
 from functools import partial
 from io import StringIO
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -1200,6 +1201,44 @@ from package1.a.c import baz
 from package2 import bar
 """
     )
+
+
+@pytest.mark.parametrize(
+    ("code", "settings", "expected"),
+    [
+        (
+            "import django\nfrom flask import x\n",
+            {"lines_between_types": 1},
+            "import django\n\nfrom flask import x\n",
+        ),
+        (
+            "import django\nfrom django import x\n",
+            {"lines_between_types": 2},
+            "import django\n\n\nfrom django import x\n",
+        ),
+        (
+            "import django\nimport flask\n",
+            {"import_footer_thirdparty": "y"},
+            "import django\n\nimport flask\n\n# y\n",
+        ),
+        (
+            "lazy import django\nlazy import flask\n",
+            {},
+            "lazy import django\n\nlazy import flask\n",
+        ),
+        (
+            "lazy from django import x\nlazy from flask import y\n",
+            {},
+            "lazy from django import x\n\nlazy from flask import y\n",
+        ),
+    ],
+)
+def test_separate_packages_with_blank_lines_footer_and_lazy_imports(
+    code: str, settings: dict[str, Any], expected: str
+) -> None:
+    config = Config(separate_packages=["THIRDPARTY"], **settings)
+    assert isort.code(code, config=config) == expected
+    assert isort.code(expected, config=config) == expected
 
 
 def test_combine_as_with_comments_and_vertical_hang_2316() -> None:

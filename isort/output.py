@@ -1027,7 +1027,13 @@ def _separate_packages(section_output: list[str], config: Config) -> list[str]:
             comments_above.append(section_line)
             continue
 
-        package_name: str = section_line.split(" ")[1]
+        if not section_line:
+            processed_section_output.extend(comments_above)
+            comments_above = []
+            processed_section_output.append(section_line)
+            continue
+
+        package_name: str = section_line.removeprefix("lazy ").split(" ")[1]
         _, reason = module_with_reason(package_name, config)
 
         if "Matched configured known pattern" in reason:
@@ -1037,7 +1043,7 @@ def _separate_packages(section_output: list[str], config: Config) -> list[str]:
             key = package_name.split(".", maxsplit=1)[0]
 
         if key not in group_keys:
-            if group_keys:
+            if group_keys and processed_section_output[-1]:
                 processed_section_output.append("")
 
             group_keys.add(key)
@@ -1048,4 +1054,4 @@ def _separate_packages(section_output: list[str], config: Config) -> list[str]:
 
         processed_section_output.append(section_line)
 
-    return processed_section_output
+    return processed_section_output + comments_above
