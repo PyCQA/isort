@@ -42,6 +42,21 @@ syntax, rather than regular expressions:
 Because `*` can match directory separators, `docs/*` also matches
 `docs/nested/example.py`; a separate `**` pattern is not needed for that case.
 
+## Default exclusions
+
+isort skips common build, cache, and virtual environment directories by
+default, including `build`, `dist`, `.venv`, `venv`, `.tox`, `.nox`, `.git`,
+`__pycache__`, and `node_modules`. These names are skipped even when they
+contain Python packages. Run `isort --verbose` to see which paths were skipped.
+
+To sort a package whose name is one of the defaults, override `skip` with the
+defaults you still want, leaving out that name. For example:
+
+```toml
+[tool.isort]
+skip = [".git", ".venv", "build", "dist"]
+```
+
 ## Explicit file arguments
 
 By default, a file passed directly on the command line is processed even if it
