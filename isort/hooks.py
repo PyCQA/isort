@@ -81,7 +81,7 @@ def git_hook(
                 check_passed = False
                 if lazy:
                     # Check the file as-is on disk
-                    check_passed = api.check_file(filename, config=config)
+                    check_passed = api.check_file(filename, config=config, disregard_skip=False)
                 else:
                     # Read and check the git *staged* contents of the file
                     staged_cmd = ["git", "show", f":{filename}"]

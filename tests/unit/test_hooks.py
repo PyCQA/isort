@@ -141,3 +141,17 @@ def test_git_hook_uses_the_configuration_file_specified_in_settings_path(tmp_pat
                 hooks.git_hook(settings_file=str(configuration_file_path))
 
                 assert run_mock.call_args[1]["config"].sections == (section,)
+
+
+def test_git_hook_lazy_respects_skip(tmp_path: Path) -> None:
+    skipped = tmp_path / "skipped.py"
+    skipped.write_text("import b\nimport a\n", "utf8")
+    (tmp_path / ".isort.cfg").write_text("[isort]\nskip=skipped.py\n", "utf8")
+
+    with patch(
+        "subprocess.run",
+        return_value=CompletedProcess("command", returncode=0, stdout=str(skipped).encode()),
+    ):
+        assert hooks.git_hook(lazy=True, modify=True, strict=True) == 0
+
+    assert skipped.read_text("utf8") == "import b\nimport a\n"
