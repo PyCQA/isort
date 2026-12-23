@@ -865,6 +865,29 @@ def test_force_to_top() -> None:
     assert test_output == "import lib5\nimport lib1\nimport lib2\nimport lib6\n"
 
 
+@pytest.mark.parametrize(
+    ("code", "force_to_top", "expected"),
+    [
+        ("import aaa\nimport PIL\n", ["PIL"], "import PIL\nimport aaa\n"),
+        ("import aaa\nimport PIL\n", ["pil"], "import PIL\nimport aaa\n"),
+        (
+            "from aaa import x\nfrom PyQt5 import y\n",
+            ["PyQt5"],
+            "from PyQt5 import y\nfrom aaa import x\n",
+        ),
+        (
+            "import aaa\nimport django\nimport PIL\n",
+            ["PIL", "django"],
+            "import PIL\nimport django\nimport aaa\n",
+        ),
+    ],
+)
+def test_force_to_top_with_capital_letters(
+    code: str, force_to_top: list[str], expected: str
+) -> None:
+    assert isort.code(code, force_to_top=force_to_top) == expected
+
+
 def test_add_imports() -> None:
     """Ensures adding imports works as expected."""
     test_input = "import lib6\nimport lib2\nimport lib5\nimport lib1\n\n"
