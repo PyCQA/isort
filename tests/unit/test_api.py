@@ -1,7 +1,7 @@
 """Tests the isort API module"""
 
 import os
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -68,6 +68,17 @@ def test_sort_file_in_place_keeps_file_on_encoding_error(tmp_path: Path) -> None
             tmp_file, overwrite_in_place=True, import_heading_thirdparty="Bibliothèques tierces"
         )
     assert tmp_file.read_bytes() == content
+
+
+def test_sort_file_with_a_name_that_stdout_cannot_print(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.stdout", TextIOWrapper(BytesIO(), encoding="ascii"))
+    path = tmp_path / "caf\u00e9.py"
+    path.write_text("import b\nimport a\n", "utf8")
+
+    assert api.sort_file(path)
+    assert path.read_text("utf8") == "import a\nimport b\n"
 
 
 def test_sort_file_to_stdout(capsys: pytest.CaptureFixture[str], imperfect: Path) -> None:
