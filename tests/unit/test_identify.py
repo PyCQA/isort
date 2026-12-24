@@ -48,6 +48,19 @@ import abc
     )
 
 
+def test_import_after_bare_yield_is_identified() -> None:
+    # A bare yield is a complete statement; the line after it is a separate
+    # statement and must not be discarded while skipping the yield.
+    assert imports_in_code("yield\nimport os\n") == [Import(2, False, "os")]
+    assert imports_in_code("yield\n\nimport os\n") == [Import(3, False, "os")]
+    assert imports_in_code("yield\nimport os\nimport sys\n") == [
+        Import(2, False, "os"),
+        Import(3, False, "sys"),
+    ]
+    assert imports_in_code("yield\nfrom os import path\n") == [Import(2, False, "os", "path")]
+    assert not imports_in_code("yield\n")
+
+
 def test_yield_and_raise_edge_cases() -> None:
     assert not imports_in_code(
         """
