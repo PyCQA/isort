@@ -8,8 +8,10 @@ import pytest
 
 import isort
 import isort.sections
+from isort import parse
 from isort.core import STRING_PREFIXES, _float_to_top
 from isort.main import main
+from isort.settings import Config
 from isort.wrap_modes import WrapModes
 
 
@@ -3342,6 +3344,21 @@ import plugin
     output = isort.code(source, import_heading_thirdparty="Third party")
     assert output == expected
     assert isort.code(output, import_heading_thirdparty="Third party") == output
+
+
+def test_semicolon_continuation_heading_keeps_existing_import_index() -> None:
+    parsed = parse.file_contents(
+        "import a\n# Third party\nfrom settings import \\\n"
+        "    plugin_dir; sys.path.insert(0, plugin_dir)\n",
+        config=Config(import_heading_thirdparty="Third party"),
+    )
+    assert parsed.import_index == 0
+    assert parsed.lines_without_imports == [
+        "# Third party",
+        "from settings import \\",
+        "    plugin_dir; sys.path.insert(0, plugin_dir)",
+        "",
+    ]
 
 
 def test_wrap_modes_9_and_10_keep_a_trailing_noqa_comment_on_a_single_import() -> None:
