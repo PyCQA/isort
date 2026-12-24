@@ -3302,6 +3302,48 @@ import plugin
     assert isort.code(source) == source
 
 
+def test_commented_parenthesized_semicolon_continuation_keeps_later_imports() -> None:
+    source = """\
+import sys
+from settings import (  # path setup
+    plugin_dir
+); sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    expected = """\
+import sys
+
+from settings import (  # path setup
+    plugin_dir
+); sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_semicolon_continuation_heading_stays_above_setup_and_later_imports() -> None:
+    source = """\
+import sys
+# Third party
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    expected = """\
+import sys
+
+# Third party
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    output = isort.code(source, import_heading_thirdparty="Third party")
+    assert output == expected
+    assert isort.code(output, import_heading_thirdparty="Third party") == output
+
+
 def test_wrap_modes_9_and_10_keep_a_trailing_noqa_comment_on_a_single_import() -> None:
     """``multi_line_output`` 9 and 10 must not drop the comment of a single import.
 

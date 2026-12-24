@@ -390,9 +390,7 @@ def process(
                                 stripped_line = line.strip().split("#")[0]
                                 import_statement += line
 
-                    if has_semicolon_continuation(
-                        import_statement, import_statement.splitlines()[0]
-                    ):
+                    if has_semicolon_continuation(import_statement):
                         if import_section:
                             next_import_section = import_statement
                             if contains_imports:

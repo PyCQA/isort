@@ -160,9 +160,10 @@ def collect_import_continuation(
     )
 
 
-def has_semicolon_continuation(import_string: str, first_line: str) -> bool:
+def has_semicolon_continuation(import_string: str) -> bool:
     """Return whether a continuation introduces a semicolon the first line lacks."""
-    return ";" in import_string.split("#", 1)[0] and ";" not in first_line.split("#", 1)[0]
+    code_lines = [line.split("#", 1)[0] for line in import_string.split("\n")]
+    return ";" not in code_lines[0] and any(";" in line for line in code_lines[1:])
 
 
 def normalize_from_import_string(import_string: str) -> str:

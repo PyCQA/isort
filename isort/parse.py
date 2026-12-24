@@ -263,7 +263,15 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                     ):
                         nested_comments[stripped_line] = extra_line.comment
 
-            if has_semicolon_continuation(import_string, statement):
+            if has_semicolon_continuation("\n".join(raw_lines)):
+                heading_index = statement_index - 2
+                if heading_index >= 0 and (
+                    in_lines[heading_index] in config.section_comments
+                    or in_lines[heading_index] in config.section_comments_end
+                ):
+                    if import_index == heading_index:
+                        import_index = -1
+                    out_lines.append(in_lines[heading_index])
                 out_lines.append(raw_lines[0])
                 out_lines.extend(in_lines[statement_index:index])
                 continue
