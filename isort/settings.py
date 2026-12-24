@@ -416,7 +416,7 @@ class Config(_Config):
                             "#custom-sections-and-ordering.",
                             stacklevel=2,
                         )
-                    else:
+                    elif section_name not in combined_config:
                         combined_config[section_name] = frozenset(value)
                 else:
                     known_other[import_heading] = frozenset(value)
