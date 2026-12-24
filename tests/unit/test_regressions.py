@@ -8,8 +8,10 @@ import pytest
 
 import isort
 import isort.sections
+from isort import parse
 from isort.core import STRING_PREFIXES, _float_to_top
 from isort.main import main
+from isort.settings import Config
 from isort.wrap_modes import WrapModes
 
 
@@ -3236,6 +3238,127 @@ import b
     output = isort.code(source)
     assert output == expected
     assert isort.code(output) == output
+
+
+def test_semicolon_continuation_is_an_import_section_boundary_issue_2835() -> None:
+    """Imports on each side of a raw-preserved continuation sort separately."""
+    source = """\
+import b
+import a
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import d
+import c
+"""
+    expected = """\
+import a
+import b
+
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import c
+import d
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+@pytest.mark.parametrize("comment", ["", "# path setup\n"])
+def test_semicolon_continuation_keeps_imports_after_it_below_path_setup_issue_2835(
+    comment: str,
+) -> None:
+    """Imports after a raw-preserved continuation must not move above it.
+
+    A comment directly above the continuation moves with it.
+    """
+    source = f"""\
+import sys
+{comment}from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    expected = f"""\
+import sys
+
+{comment}from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_semicolon_continuation_after_code_comment_issue_2835() -> None:
+    """A comment before the continuation stays in place."""
+    source = """\
+x = 1
+y = 2
+
+# path setup
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    assert isort.code(source) == source
+
+
+def test_commented_parenthesized_semicolon_continuation_keeps_later_imports() -> None:
+    source = """\
+import sys
+from settings import (  # path setup
+    plugin_dir
+); sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    expected = """\
+import sys
+
+from settings import (  # path setup
+    plugin_dir
+); sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    output = isort.code(source)
+    assert output == expected
+    assert isort.code(output) == output
+
+
+def test_semicolon_continuation_heading_stays_above_setup_and_later_imports() -> None:
+    source = """\
+import sys
+# Third party
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    expected = """\
+import sys
+
+# Third party
+from settings import \\
+    plugin_dir; sys.path.insert(0, plugin_dir)
+import plugin
+"""
+    output = isort.code(source, import_heading_thirdparty="Third party")
+    assert output == expected
+    assert isort.code(output, import_heading_thirdparty="Third party") == output
+
+
+def test_semicolon_continuation_heading_keeps_existing_import_index() -> None:
+    parsed = parse.file_contents(
+        "import a\n# Third party\nfrom settings import \\\n"
+        "    plugin_dir; sys.path.insert(0, plugin_dir)\n",
+        config=Config(import_heading_thirdparty="Third party"),
+    )
+    assert parsed.import_index == 0
+    assert parsed.lines_without_imports == [
+        "# Third party",
+        "from settings import \\",
+        "    plugin_dir; sys.path.insert(0, plugin_dir)",
+        "",
+    ]
 
 
 def test_wrap_modes_9_and_10_keep_a_trailing_noqa_comment_on_a_single_import() -> None:
