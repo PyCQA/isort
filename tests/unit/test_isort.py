@@ -1869,6 +1869,26 @@ foo = 'bar'
     assert isort.check_code("\n" + code, lines_before_imports=1)
 
 
+def test_check_code_lines_before_imports_after_indented_import() -> None:
+    """The blank lines between an indented import and the next top-level import belong to the
+    top-level section, so check_code must accept them when their number is right.
+    """
+    code = """if sys.version_info >= (3, 11):
+    import tomllib
+{blank_lines}import re
+"""
+    one_line = code.format(blank_lines="\n")
+    two_lines = code.format(blank_lines="\n\n")
+
+    assert isort.code(one_line, lines_before_imports=1) == one_line
+    assert isort.check_code(one_line, lines_before_imports=1)
+    assert isort.check_code(two_lines, lines_before_imports=2)
+
+    assert isort.code(two_lines, lines_before_imports=1) == one_line
+    assert not isort.check_code(two_lines, lines_before_imports=1)
+    assert not isort.check_code(one_line, lines_before_imports=2)
+
+
 def test_custom_lines_after_import_section() -> None:
     """Test the case where the number of lines to output after imports has been explicitly set."""
     test_input = "from a import b\nfoo = 'bar'\n"
