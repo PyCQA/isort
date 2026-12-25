@@ -1,3 +1,5 @@
+import os
+from datetime import datetime
 from io import StringIO
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -7,6 +9,7 @@ import pytest
 from hypothesis import given, reject
 from hypothesis import strategies as st
 
+import isort
 import isort.format
 
 
@@ -108,6 +111,78 @@ def test_colored_printer_diff_output(capsys: pytest.CaptureFixture[str]) -> None
 
     output.seek(0)
     assert output.read().startswith("a line\n")
+
+
+def test_show_unified_diff_missing_file_path(tmp_path: Path) -> None:
+    missing_path = tmp_path / "does_not_exist.py"
+    diff_output = StringIO()
+
+    isort.format.show_unified_diff(
+        file_input="import b\nimport a\n",
+        file_output="import a\nimport b\n",
+        file_path=missing_path,
+        output=diff_output,
+    )
+    rendered = diff_output.getvalue()
+    assert f"--- {missing_path}:before\t" in rendered
+    assert f"+++ {missing_path}:after\t" in rendered
+    assert "+import a\n" in rendered
+    assert "-import a\n" in rendered
+
+    code_diff = isort.code(
+        "import b\nimport a\n",
+        config=isort.Config(),
+        file_path=missing_path,
+        show_diff=True,
+        disregard_skip=True,
+    )
+    assert f"--- {missing_path}:before\t" in code_diff
+    assert f"+++ {missing_path}:after\t" in code_diff
+
+    check_diff = StringIO()
+    assert not isort.check_code(
+        "import b\nimport a\n",
+        config=isort.Config(),
+        file_path=missing_path,
+        show_diff=check_diff,
+        disregard_skip=True,
+    )
+    assert f"--- {missing_path}:before\t" in check_diff.getvalue()
+
+
+def test_show_unified_diff_existing_file_uses_mtime(tmp_path: Path) -> None:
+    existing_file = tmp_path / "existing.py"
+    existing_file.write_text("import b\nimport a\n", encoding="utf-8")
+    known_timestamp = 1_700_000_000
+    os.utime(existing_file, (known_timestamp, known_timestamp))
+    expected_mtime = str(datetime.fromtimestamp(existing_file.stat().st_mtime))
+
+    diff_output = StringIO()
+    isort.format.show_unified_diff(
+        file_input="import b\nimport a\n",
+        file_output="import a\nimport b\n",
+        file_path=existing_file,
+        output=diff_output,
+    )
+    rendered = diff_output.getvalue()
+    assert f"--- {existing_file}:before\t{expected_mtime}\n" in rendered
+
+
+def test_show_unified_diff_oserror_path_falls_back(tmp_path: Path) -> None:
+    regular_file = tmp_path / "regular.py"
+    regular_file.write_text("", encoding="utf-8")
+    invalid_nested_path = regular_file / "child.py"
+
+    diff_output = StringIO()
+    isort.format.show_unified_diff(
+        file_input="import b\nimport a\n",
+        file_output="import a\nimport b\n",
+        file_path=invalid_nested_path,
+        output=diff_output,
+    )
+    rendered = diff_output.getvalue()
+    assert f"--- {invalid_nested_path}:before\t" in rendered
+    assert f"+++ {invalid_nested_path}:after\t" in rendered
 
 
 @patch("isort.format.colorama_unavailable", True)
