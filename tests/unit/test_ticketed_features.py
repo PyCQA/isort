@@ -1021,6 +1021,31 @@ import os
     )
 
 
+def test_isort_dont_add_import_comments_with_float_to_top() -> None:
+    """The dont-add-import(s) action comments must also work with float_to_top."""
+    add_imports = ["from __future__ import annotations", "import b"]
+
+    test_input = "# isort: dont-add-imports\nimport os\n"
+    assert isort.code(test_input, add_imports=add_imports, float_to_top=True) == test_input
+    assert isort.check_code(test_input, add_imports=add_imports, float_to_top=True)
+
+    test_output = isort.code(
+        "import os\n\n# isort: dont-add-import: import b\n",
+        add_imports=add_imports,
+        float_to_top=True,
+    )
+    assert "from __future__ import annotations\n" in test_output
+    assert "\nimport b\n" not in test_output
+
+    # Text inside a string is not an action comment.
+    test_output = isort.code(
+        '"""Docs\n# isort: dont-add-imports\n"""\nimport os\n',
+        add_imports=add_imports,
+        float_to_top=True,
+    )
+    assert "\nimport b\n" in test_output
+
+
 def test_sort_configurable_sort_issue_1732() -> None:
     """Test support for pluggable isort sort functions."""
     test_input = (
