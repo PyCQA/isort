@@ -71,9 +71,14 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
 
     line_separator = _infer_line_separator(code, config.line_ending)
 
-    prefix_length = len(f"{variable_name} {operator} ")
+    # Only grouping delimiters on the same line share the literal's width budget.
+    surrounding_length = body.col_offset
+    if body.lineno == 1:
+        surrounding_length += len(f"{variable_name} {operator} ")
+    delimiters = lines[end_lineno - 1][end_col_offset:].partition(b"#")[0].rstrip()
+    surrounding_length += len(delimiters)
     variable_value = sort_function(
-        value, config, prefix_length, preserve_trailing_comma, line_separator
+        value, config, surrounding_length, preserve_trailing_comma, line_separator
     )
     prefix = literal_bytes[:value_start].decode("utf-8")
     suffix = literal_bytes[value_end:].decode("utf-8")

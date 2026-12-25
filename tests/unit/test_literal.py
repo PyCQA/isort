@@ -167,6 +167,24 @@ def test_grouped_reexports_keep_both_parentheses() -> None:
     assert isort.code(result, sort_reexports=True) == result
 
 
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_grouped_reexports_wrap_at_line_length(newline: str) -> None:
+    code = '__all__ = (("b","a"))' + newline
+    result = isort.code(code, sort_reexports=True, line_length=21)
+    assert result == newline.join(["__all__ = ((", '    "a",', '    "b"', "))", ""])
+    assert isort.code(result, sort_reexports=True, line_length=21) == result
+    assert (
+        isort.code(code, sort_reexports=True, line_length=22) == '__all__ = (("a", "b"))' + newline
+    )
+
+
+def test_grouped_reexports_count_only_same_line_delimiters() -> None:
+    code = '__all__ = (\n    ("b","a")\n)\n'
+    assert (
+        isort.code(code, sort_reexports=True, line_length=14) == '__all__ = (\n    ("a", "b")\n)\n'
+    )
+
+
 def test_grouped_list_keeps_comments_around_the_literal() -> None:
     code = '# isort: list\nx = (  # names\n    ["é", "a"]  # inner\n)  # outer\n'
     assert isort.code(code) == code.replace('["é", "a"]', '["a", "é"]')
