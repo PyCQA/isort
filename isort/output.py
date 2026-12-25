@@ -916,6 +916,9 @@ def _with_straight_imports(
 
     import_type = f"lazy {import_type}" if is_lazy else import_type
 
+    if remove_imports:
+        straight_modules = [module for module in straight_modules if module not in remove_imports]
+
     as_imports = any(module in parsed.as_map["straight"] for module in straight_modules)
 
     # combine_straight_imports only works for bare imports, 'as' imports not included
@@ -954,9 +957,6 @@ def _with_straight_imports(
         return output
 
     for module in straight_modules:
-        if module in remove_imports:
-            continue
-
         import_definition = []
         if module in parsed.as_map["straight"]:
             if parsed.imports[section]["lazy_straight" if is_lazy else "straight"][module]:
