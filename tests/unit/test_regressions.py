@@ -3621,6 +3621,44 @@ def test_backslash_then_parenthesized_import_followed_by_semicolon_issue_2679() 
     assert isort.code(output) == output
 
 
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "from a import (e, \\\n    d,\n    c,\n    b)\n",
+            "from a import b, c, d, e\n",
+        ),
+        (
+            "from a import \\\n    (e, \\\n    d,\n    c,\n    b)\n",
+            "from a import b, c, d, e\n",
+        ),
+        # A backslash after the closing parenthesis still continues the statement.
+        (
+            'from a import (c,\n    b); x = \\\n    "(" \\\n    "y"\n',
+            'from a import (c,\n    b); x = \\\n    "(" \\\n    "y"\n',
+        ),
+        # Parentheses in other code after a semicolon are not part of the import.
+        ('import a; x = "("\n', 'import a; x = "("\n'),
+        ('import a; x = "(" \\\n    "y"\n', 'import a; x = "(" \\\n    "y"\n'),
+        (
+            'import a, \\\n    b; x = "(" \\\n    "y"\n',
+            'import a, \\\n    b; x = "(" \\\n    "y"\n',
+        ),
+        # Those of an import after a semicolon are.
+        ("import a; from b import (\n    d,\n    c)\n", "import a\nfrom b import c, d\n"),
+    ],
+)
+def test_backslash_inside_parenthesized_import_issue_2919(source: str, expected: str) -> None:
+    """A backslash inside the parentheses must not end the import before they close.
+
+    See: https://github.com/PyCQA/isort/issues/2919
+    """
+    output = isort.code(source)
+    assert output == expected
+    compile(output, "<isort output>", "exec")
+    assert isort.code(output) == output
+
+
 def test_float_to_top_skipped_parenthesized_import_with_semicolon_issue_2679() -> None:
     """``float_to_top`` recognizes ``);`` when advancing past a skipped parenthesized import.
 

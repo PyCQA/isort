@@ -371,23 +371,27 @@ def process(
                     new_indent = line[: -len(line.lstrip())]
                     import_statement = line
                     stripped_line = line.strip().split("#")[0]
-                    while stripped_line.endswith("\\") or (
-                        "(" in stripped_line and ")" not in stripped_line
-                    ):
-                        if stripped_line.endswith("\\"):
-                            while stripped_line and stripped_line.endswith("\\"):
-                                line = input_stream.readline()
-                                stripped_line = line.strip().split("#")[0]
-                                import_statement += line
-                        else:
-                            while ")" not in stripped_line:
-                                line = input_stream.readline()
+                    in_import = True
+                    parenthesis_open = False
+                    while True:
+                        # A backslash can continue a line inside an open import. See #2919.
+                        if ";" in stripped_line:
+                            suffix = stripped_line.rpartition(";")[2].lstrip()
+                            in_import = suffix.startswith(IMPORT_START_IDENTIFIERS)
+                            parenthesis_open = in_import and "(" in suffix and ")" not in suffix
+                        elif in_import:
+                            parenthesis_open = (parenthesis_open or "(" in stripped_line) and (
+                                ")" not in stripped_line
+                            )
+                        if not parenthesis_open and not stripped_line.endswith("\\"):
+                            break
 
-                                if not line:  # end of file without closing parenthesis
-                                    raise ExistingSyntaxErrors("Parenthesis is not closed")
+                        line = input_stream.readline()
+                        if not line and parenthesis_open:  # end of file
+                            raise ExistingSyntaxErrors("Parenthesis is not closed")
 
-                                stripped_line = line.strip().split("#")[0]
-                                import_statement += line
+                        stripped_line = line.strip().split("#")[0]
+                        import_statement += line
 
                     # The skip-comment clause keeps a per-line ``isort: skip`` import exactly
                     # where it is: when earlier imports have already been collected into
