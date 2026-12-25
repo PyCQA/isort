@@ -535,6 +535,7 @@ def process(
                             if next_import_section and not next_indent:
                                 # The blank lines before the less indented section that
                                 # follows are written with that section.
+                                lines_before = trailing_whitespace.splitlines(keepends=True)[1:]
                                 trailing_whitespace = line_separator
                             sorted_import_section = (
                                 leading_whitespace
