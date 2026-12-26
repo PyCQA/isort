@@ -3583,6 +3583,26 @@ def test_plain_import_next_to_an_alias_is_kept_when_the_module_is_also_aliased()
 
 
 @pytest.mark.parametrize(
+    "source",
+    [
+        "from x import a as a, a as b\n",
+        "from x import a as b, a as a\n",
+        "from x import a as a\nfrom x import a as b\n",
+        "from x import a as b\nfrom x import a as a\n",
+    ],
+)
+def test_from_import_with_a_redundant_alias_is_kept_next_to_another_alias(source: str) -> None:
+    """Removing the alias of ``a as a`` removed the whole import when ``a`` had another alias."""
+    expected = "from x import a\nfrom x import a as b\n"
+    assert isort.code(source, remove_redundant_aliases=True) == expected
+    assert isort.code(expected, remove_redundant_aliases=True) == expected
+    assert (
+        isort.code(source, remove_redundant_aliases=True, combine_as_imports=True)
+        == "from x import a, a as b\n"
+    )
+
+
+@pytest.mark.parametrize(
     "closing_line",
     [
         "); x = 1",

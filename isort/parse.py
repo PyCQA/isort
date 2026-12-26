@@ -429,13 +429,14 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                             categorized_comments["above"]["from"].get(import_from, [])
                         )
 
+                plain_imports = direct_imports + unaliased_imports
                 if import_from not in root:
                     root[import_from] = OrderedDict(
-                        (module, module in direct_imports) for module in just_imports
+                        (module, module in plain_imports) for module in just_imports
                     )
                 else:
                     root[import_from].update(
-                        (module, root[import_from].get(module, False) or module in direct_imports)
+                        (module, root[import_from].get(module, False) or module in plain_imports)
                         for module in just_imports
                     )
 
@@ -450,8 +451,7 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                     # statement importing only aliases must not explode the module's plain imports.
                     and (
                         config.combine_as_imports
-                        or any(name in direct_imports for name in just_imports)
-                        or unaliased_imports
+                        or any(name in plain_imports for name in just_imports)
                     )
                 ):
                     trailing_commas.add(import_from)
