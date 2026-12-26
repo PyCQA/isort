@@ -75,6 +75,18 @@ def _apply_dont_add_comment(stripped_line: str, add_imports: list[str]) -> list[
     return add_imports
 
 
+def _scan_dont_add_comment(
+    line: str | None, add_imports: list[str], in_quote: str
+) -> tuple[list[str], str]:
+    """Return the updated `add_imports` and `in_quote`, ignoring comments inside of strings."""
+    if line is None:
+        return add_imports, in_quote
+    stripped_line = line.strip()
+    if not in_quote:
+        add_imports = _apply_dont_add_comment(stripped_line, add_imports)
+    return add_imports, _scan_quotes(line, stripped_line, in_quote)
+
+
 class _FloatToTopResult(NamedTuple):
     input_stream: TextIO
     verbose_output: list[str]
@@ -95,10 +107,7 @@ def _float_to_top(
     made_changes = False
     for line in chain(input_stream, (None,)):
         stripped_line = line.strip() if line is not None else ""
-        if add_imports and line is not None:
-            if not in_quote:
-                add_imports = _apply_dont_add_comment(stripped_line, add_imports)
-            in_quote = _scan_quotes(line, stripped_line, in_quote)
+        add_imports, in_quote = _scan_dont_add_comment(line, add_imports, in_quote)
         if isort_off and line is not None:
             isort_off = stripped_line != "# isort: on"
             new_input += line
