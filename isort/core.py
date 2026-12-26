@@ -491,7 +491,14 @@ def process(
                 next_import_section = ""
 
             if import_section:
-                if add_imports and (contains_imports or not config.append_only) and not indent:
+                if (
+                    add_imports
+                    # A blank line ends the comments without showing what they belong to.
+                    # The imports or the module docstring can still follow, so wait for them.
+                    and (contains_imports or stripped_line or end_of_file)
+                    and (contains_imports or not config.append_only)
+                    and not indent
+                ):
                     import_section = (
                         line_separator.join(add_imports) + line_separator + import_section
                     )
