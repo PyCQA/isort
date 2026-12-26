@@ -66,6 +66,8 @@ jobs:
         include:
           - os: ubuntu-latest
             runs-on: ubuntu-latest
+          - os: ubuntu-24.04-riscv
+            runs-on: ubuntu-24.04-riscv
           - os: windows-latest
             runs-on: windows-latest
           - os: windows-11-arm
