@@ -63,6 +63,30 @@ def _has_skip_comment(import_statement: str) -> bool:
     return any(comment in import_statement for comment in SKIP_IMPORT_COMMENTS)
 
 
+def _apply_dont_add_comment(stripped_line: str, add_imports: list[str]) -> list[str]:
+    """Return `add_imports` without those a `dont-add-import(s)` action comment rules out."""
+    if stripped_line.startswith("# isort: dont-add-imports"):
+        return []
+    if stripped_line.startswith("# isort: dont-add-import:"):
+        import_not_to_add = stripped_line.split("# isort: dont-add-import:", 1)[1].strip()
+        return [
+            import_to_add for import_to_add in add_imports if import_to_add != import_not_to_add
+        ]
+    return add_imports
+
+
+def _scan_dont_add_comment(
+    line: str | None, add_imports: list[str], in_quote: str
+) -> tuple[list[str], str]:
+    """Return the updated `add_imports` and `in_quote`, ignoring comments inside of strings."""
+    if line is None:
+        return add_imports, in_quote
+    stripped_line = line.strip()
+    if not in_quote:
+        add_imports = _apply_dont_add_comment(stripped_line, add_imports)
+    return add_imports, _scan_quotes(line, stripped_line, in_quote)
+
+
 class _FloatToTopResult(NamedTuple):
     input_stream: TextIO
     verbose_output: list[str]
@@ -78,10 +102,12 @@ def _float_to_top(
     new_input = ""
     current = ""
     isort_off = False
+    in_quote = ""
     verbose_output: list[str] = []
     made_changes = False
     for line in chain(input_stream, (None,)):
         stripped_line = line.strip() if line is not None else ""
+        add_imports, in_quote = _scan_dont_add_comment(line, add_imports, in_quote)
         if isort_off and line is not None:
             isort_off = stripped_line != "# isort: on"
             new_input += line
@@ -270,17 +296,8 @@ def process(
             if not in_quote:
                 if stripped_line == "# isort: off":
                     isort_off = True
-                elif stripped_line.startswith("# isort: dont-add-imports"):
-                    add_imports = []
-                elif stripped_line.startswith("# isort: dont-add-import:"):
-                    import_not_to_add = stripped_line.split("# isort: dont-add-import:", 1)[
-                        1
-                    ].strip()
-                    add_imports = [
-                        import_to_add
-                        for import_to_add in add_imports
-                        if import_to_add != import_not_to_add
-                    ]
+                else:
+                    add_imports = _apply_dont_add_comment(stripped_line, add_imports)
 
             if (
                 (index == 0 or (index in {1, 2} and not contains_imports))
