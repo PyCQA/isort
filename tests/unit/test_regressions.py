@@ -3786,3 +3786,53 @@ def test_later_commented_from_import_keeps_its_comment(
     """A later statement for a module holds a single commented name and keeps the comment on it."""
     assert isort.code(source, config=config) == expected
     assert isort.code(expected, config=config) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "add_import", "expected"),
+    [
+        # The exact input from the report: the import was added a second time, above the comment.
+        (
+            '"""\nSome doc.\n"""\n\n# Some comment.\n\nfrom __future__ import annotations\n',
+            "from __future__ import annotations",
+            '"""\nSome doc.\n"""\n\n# Some comment.\n\nfrom __future__ import annotations\n',
+        ),
+        # The import was added above the `__future__` import, which is a syntax error.
+        (
+            '"""\nSome doc.\n"""\n\n# Some comment.\n\nfrom __future__ import annotations\n',
+            "import os",
+            '"""\nSome doc.\n"""\n\n# Some comment.\n\nfrom __future__ import annotations\n\n'
+            "import os\n",
+        ),
+        # The import was added above the module docstring, which then was a plain string.
+        (
+            '#!/bin/python\n# License\n# text\n\n# Some comment.\n\n"""Some doc."""\n\nimport os\n',
+            "from __future__ import annotations",
+            '#!/bin/python\n# License\n# text\n\n# Some comment.\n\n"""Some doc."""\n\n'
+            "from __future__ import annotations\n\nimport os\n",
+        ),
+        # The blank line below the comment was removed.
+        (
+            '"""\nSome doc.\n"""\n\n# Some comment.\n\nx = 1\n',
+            "from __future__ import annotations",
+            '"""\nSome doc.\n"""\n\n# Some comment.\n\nfrom __future__ import annotations\n\nx = 1\n',
+        ),
+        # A comment without a blank line below it still stays with the code it describes.
+        (
+            '"""\nSome doc.\n"""\n\n# About x.\nx = 1\n',
+            "from __future__ import annotations",
+            '"""\nSome doc.\n"""\n\nfrom __future__ import annotations\n\n# About x.\nx = 1\n',
+        ),
+    ],
+)
+def test_add_imports_after_a_comment_that_ends_with_a_blank_line_issue_1894(
+    source: str, add_import: str, expected: str
+) -> None:
+    """``add_imports`` must not put an import above a comment before it is known what follows
+    the blank line below that comment: it can be the imports or the module docstring.
+    See: https://github.com/PyCQA/isort/issues/1894
+    """
+    assert isort.code(source, add_imports=[add_import]) == expected
+    assert isort.code(expected, add_imports=[add_import]) == expected
+    assert isort.check_code(expected, add_imports=[add_import])
+    compile(expected, "expected.py", "exec")
