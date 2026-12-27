@@ -3827,3 +3827,9 @@ def test_float_to_top_keeps_the_top_comment_above_a_section_heading() -> None:
 def test_float_to_top_around_the_top_comment(source: str, expected: str) -> None:
     """Comments for the next import still move with it, and line endings are kept."""
     assert isort.code(source, float_to_top=True) == expected
+
+
+def test_float_to_top_adds_an_import_with_the_line_ending_of_the_file() -> None:
+    source = "# comment\r\n# last line"
+    expected = "# comment\r\n# last line\r\nimport sys\r\n"
+    assert isort.code(source, float_to_top=True, add_imports=["import sys"]) == expected

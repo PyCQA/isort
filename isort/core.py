@@ -63,11 +63,14 @@ def _has_skip_comment(import_statement: str) -> bool:
     return any(comment in import_statement for comment in SKIP_IMPORT_COMMENTS)
 
 
-def _top_comment(code: str, config: Config) -> str:
-    """Return the comment above the code, such as a shebang or a license.
+def _top_comment(code: str, code_above: str, config: Config) -> str:
+    """Return the comment at the top of the file, such as a shebang or a license.
 
-    Comments with a meaning for the imports below them are not part of it.
+    There is none if other code is above. Comments with a meaning for the imports below
+    them are not part of it.
     """
+    if code_above:
+        return ""
     top_comment = ""
     for line in StringIO(code, newline=""):
         stripped_line = line.strip()
@@ -118,16 +121,16 @@ def _float_to_top(
             isort_off = stripped_line == "# isort: off"
             if current:
                 before = current
+                line_separator = parse._infer_line_separator(current, config.line_ending)
                 if add_imports:
-                    line_separator = parse._infer_line_separator(line, config.line_ending)
                     current += line_separator + line_separator.join(add_imports)
                     add_imports = []
                 # The parser moves a comment along with the import below it. The comment at
                 # the top of the file belongs to the file, so it is kept apart.
-                top_comment = "" if new_input else _top_comment(current, config)
+                top_comment = _top_comment(current, new_input, config)
                 parsed = parse.file_contents(
                     current.removeprefix(top_comment), config=config
-                )._replace(line_separator=parse._infer_line_separator(current, config.line_ending))
+                )._replace(line_separator=line_separator)
                 verbose_output += parsed.verbose_output
                 extra_space = ""
                 while before.endswith(parsed.line_separator):
