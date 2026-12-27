@@ -227,6 +227,7 @@ def process(
     stripped_line: str = ""
     end_of_file: bool = False
     lines_before: list[str] = []
+    blank_lines_before_comment: int = 0
 
     for index, line in enumerate(chain(input_stream, (None,))):
         starts_reexport = False
@@ -462,9 +463,24 @@ def process(
                 # flushed at the end of the file and the next one is never written.
                 if line.strip() == "" and not end_of_file and not next_import_section:
                     lines_before += line
+                    if not import_section:
+                        # A blank line after a comment detaches it from the
+                        # import section that follows.
+                        blank_lines_before_comment = 0
                     continue
                 if not import_section:
                     output_stream.write("".join(lines_before))
+                    if stripped_line.startswith("#"):
+                        # A comment directly above an import section keeps the
+                        # blank lines before it: they already satisfy
+                        # ``lines_before_imports``, so the sorted section must
+                        # not add another blank line between the comment and
+                        # the imports on a subsequent run.
+                        blank_lines_before_comment = max(
+                            blank_lines_before_comment, len(lines_before)
+                        )
+                    elif stripped_line:
+                        blank_lines_before_comment = 0
                 else:
                     above_import_section = "".join(lines_before)
                 lines_before = []
@@ -524,9 +540,17 @@ def process(
                     parsed_content = parse.file_contents(import_section, config=config)
                     verbose_output += parsed_content.verbose_output
 
+                    section_config = _indented_config(config, indent)
+                    if (
+                        config.lines_before_imports > 0
+                        and blank_lines_before_comment >= config.lines_before_imports
+                    ):
+                        section_config = Config(
+                            config=section_config, lines_before_imports=0
+                        )
                     sorted_import_section = output.sorted_imports(
                         parsed_content,
-                        _indented_config(config, indent),
+                        section_config,
                         extension,
                         import_type="cimport" if cimports else "import",
                     )
@@ -576,6 +600,7 @@ def process(
                     contains_imports = False
                 import_section = next_import_section
                 next_import_section = ""
+                blank_lines_before_comment = 0
             else:
                 output_stream.write(line_to_write)
                 not_imports = False
