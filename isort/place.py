@@ -91,7 +91,15 @@ def _src_path(
             continue
         if (
             _is_module(module_path)
-            or _is_package(module_path)
+            or (
+                _is_package(module_path)
+                and (
+                    not config.auto_identify_namespace_packages
+                    # A plain directory without Python modules is not a package,
+                    # even though it may look like an implicit namespace directory.
+                    or not _is_namespace_package(module_path, config.supported_extensions)
+                )
+            )
             or _src_path_is_module(src_path, root_module_name)
         ):
             return (sections.FIRSTPARTY, f"Found in one of the configured src_paths: {src_path}.")
