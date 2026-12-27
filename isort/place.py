@@ -67,6 +67,7 @@ def _src_path(
     src_paths: Iterable[Path] | None = None,
     prefix: tuple[str, ...] = (),
 ) -> tuple[str, str] | None:
+    """Look for a module in the source roots, following nested namespace packages."""
     if src_paths is None:
         src_paths = config.src_paths
 
@@ -91,15 +92,7 @@ def _src_path(
             continue
         if (
             _is_module(module_path)
-            or (
-                _is_package(module_path)
-                and (
-                    not config.auto_identify_namespace_packages
-                    # A plain directory without Python modules is not a package,
-                    # even though it may look like an implicit namespace directory.
-                    or not _is_namespace_package(module_path, config.supported_extensions)
-                )
-            )
+            or _is_local_package(module_path, config)
             or _src_path_is_module(src_path, root_module_name)
         ):
             return (sections.FIRSTPARTY, f"Found in one of the configured src_paths: {src_path}.")
@@ -120,6 +113,15 @@ def _is_module(path: Path) -> bool:
 
 def _is_package(path: Path) -> bool:
     return exists_case_sensitive(str(path)) and path.is_dir()
+
+
+def _is_local_package(path: Path, config: Config) -> bool:
+    """Check whether the directory itself identifies a local package."""
+    if not _is_package(path):
+        return False
+    return not config.auto_identify_namespace_packages or not _is_namespace_package(
+        path, config.supported_extensions
+    )
 
 
 def _is_namespace_package(path: Path, src_extensions: frozenset[str]) -> bool:
