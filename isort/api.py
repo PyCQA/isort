@@ -298,7 +298,10 @@ def _notebook_cell_source(cell: dict[str, Any]) -> str | None:
 
 
 def _sort_notebook(content: str, config: Config) -> tuple[str, bool]:
-    notebook = json.loads(content)
+    try:
+        notebook = json.loads(content)
+    except json.JSONDecodeError:
+        return content, False
     if not isinstance(notebook, dict):
         return content, False
 
@@ -327,12 +330,14 @@ def _sort_notebook(content: str, config: Config) -> tuple[str, bool]:
     serialized = json.dumps(
         notebook, indent=_detect_json_indent(content), ensure_ascii=False
     )
-    if content.endswith("\r\n"):
-        serialized += "\r\n"
-    elif content.endswith("\n"):
-        serialized += "\n"
-    elif content.endswith("\r"):
-        serialized += "\r"
+    if "\r\n" in content:
+        serialized = serialized.replace("\n", "\r\n")
+    elif "\r" in content:
+        serialized = serialized.replace("\n", "\r")
+
+    trailing = content[len(content.rstrip("\r\n")) :]
+    if trailing:
+        serialized += trailing
     return serialized, True
 
 
