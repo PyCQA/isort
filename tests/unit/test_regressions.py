@@ -3786,3 +3786,44 @@ def test_later_commented_from_import_keeps_its_comment(
     """A later statement for a module holds a single commented name and keeps the comment on it."""
     assert isort.code(source, config=config) == expected
     assert isort.code(expected, config=config) == expected
+
+
+@pytest.mark.parametrize(
+    "top_comment",
+    [
+        "#!/usr/bin/env python3\n",
+        "#!/usr/bin/env python3\n# -*- coding: latin-1 -*-\n",
+        "# Copyright the authors\n# License: MIT\n",
+    ],
+)
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n"])
+def test_float_to_top_keeps_the_top_comment_first(top_comment: str, line_ending: str) -> None:
+    """A shebang or an encoding line has no effect below an import."""
+    source = f"{top_comment}import sys\n\nprint(sys.argv)\nimport os\n"
+    expected = f"{top_comment}import os\nimport sys\n\nprint(sys.argv)\n"
+    source, expected = (code.replace("\n", line_ending) for code in (source, expected))
+    assert isort.code(source, float_to_top=True) == expected
+    assert isort.code(expected, float_to_top=True) == expected
+
+
+def test_float_to_top_keeps_the_top_comment_above_a_section_heading() -> None:
+    config = isort.Config(float_to_top=True, import_heading_stdlib="Standard Library")
+    expected = "#!/usr/bin/env python3\n# Standard Library\nimport sys\n"
+    assert isort.code("#!/usr/bin/env python3\nimport sys\n", config=config) == expected
+    assert isort.code(expected, config=config) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "#!/usr/bin/env python3\n# pylint: disable-next=import-error\nimport b\nimport a\n",
+            "#!/usr/bin/env python3\nimport a\n# pylint: disable-next=import-error\nimport b\n",
+        ),
+        ("# only a comment", "# only a comment\n"),
+        ("# comment\r\nimport a", "# comment\r\nimport a\r\n"),
+    ],
+)
+def test_float_to_top_around_the_top_comment(source: str, expected: str) -> None:
+    """Comments for the next import still move with it, and line endings are kept."""
+    assert isort.code(source, float_to_top=True) == expected

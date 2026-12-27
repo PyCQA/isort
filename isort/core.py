@@ -63,6 +63,27 @@ def _has_skip_comment(import_statement: str) -> bool:
     return any(comment in import_statement for comment in SKIP_IMPORT_COMMENTS)
 
 
+def _top_comment(code: str, config: Config) -> str:
+    """Return the comment above the code, such as a shebang or a license.
+
+    Comments with a meaning for the imports below them are not part of it.
+    """
+    top_comment = ""
+    for line in StringIO(code, newline=""):
+        stripped_line = line.strip()
+        if (
+            not line.startswith("#")
+            or stripped_line.startswith(PYLINT_DISABLE_NEXT_COMMENT)
+            or "isort:imports-" in line
+            or "isort: imports-" in line
+            or stripped_line in config.section_comments
+            or stripped_line in CODE_SORT_COMMENTS
+        ):
+            break
+        top_comment += line
+    return top_comment if top_comment != code else ""
+
+
 class _FloatToTopResult(NamedTuple):
     input_stream: TextIO
     verbose_output: list[str]
@@ -101,13 +122,18 @@ def _float_to_top(
                     line_separator = parse._infer_line_separator(line, config.line_ending)
                     current += line_separator + line_separator.join(add_imports)
                     add_imports = []
-                parsed = parse.file_contents(current, config=config)
+                # The parser moves a comment along with the import below it. The comment at
+                # the top of the file belongs to the file, so it is kept apart.
+                top_comment = "" if new_input else _top_comment(current, config)
+                parsed = parse.file_contents(
+                    current.removeprefix(top_comment), config=config
+                )._replace(line_separator=parse._infer_line_separator(current, config.line_ending))
                 verbose_output += parsed.verbose_output
                 extra_space = ""
                 while before.endswith(parsed.line_separator):
                     extra_space += parsed.line_separator
                     before = before[: -len(parsed.line_separator)]
-                sorted_output = output.sorted_imports(
+                sorted_output = top_comment + output.sorted_imports(
                     parsed,
                     Config(config=config, lines_before_imports=-1),
                     extension,
