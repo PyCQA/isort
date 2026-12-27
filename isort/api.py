@@ -15,6 +15,7 @@ __all__ = (
 )
 
 import contextlib
+import json
 import os
 import shutil
 import sys
@@ -185,6 +186,12 @@ def sort_stream(
     if not disregard_skip and file_path and config.is_skipped(file_path):
         raise FileSkipSetting(content_source)
 
+    if extension.lower() == "ipynb":
+        notebook_content = input_stream.read()
+        sorted_notebook, changed = _sort_notebook(notebook_content, config)
+        output_stream.write(sorted_notebook)
+        return changed
+
     _internal_output = output_stream
 
     if config.atomic:
@@ -232,6 +239,101 @@ def sort_stream(
             output_stream.write(_internal_output.read())
 
     return changed
+
+
+def _sort_notebook_code(code: str, config: Config) -> tuple[str, bool]:
+    output = StringIO()
+    try:
+        changed = sort_stream(
+            StringIO(code),
+            output,
+            extension="py",
+            config=config,
+            disregard_skip=True,
+            raise_on_skip=False,
+        )
+    except (ExistingSyntaxErrors, IntroducedSyntaxErrors):
+        return code, False
+
+    if not changed:
+        return code, False
+
+    output.seek(0)
+    return output.read(), True
+
+
+def _detect_json_indent(content: str) -> str | None:
+    for line in content.splitlines()[1:]:
+        stripped = line.lstrip(" \t")
+        if stripped:
+            indent = line[: len(line) - len(stripped)]
+            return indent or None
+    return None
+
+
+def _notebook_code_cells(notebook: Any) -> Iterator[dict[str, Any]]:
+    if not isinstance(notebook, dict):
+        return
+
+    cells: list[Any] = []
+    if isinstance(notebook.get("cells"), list):
+        cells.extend(notebook["cells"])
+    if isinstance(notebook.get("worksheets"), list):
+        for worksheet in notebook["worksheets"]:
+            if isinstance(worksheet, dict) and isinstance(worksheet.get("cells"), list):
+                cells.extend(worksheet["cells"])
+
+    for cell in cells:
+        if isinstance(cell, dict) and cell.get("cell_type") == "code":
+            yield cell
+
+
+def _notebook_cell_source(cell: dict[str, Any]) -> str | None:
+    source = cell.get("source")
+    if isinstance(source, str):
+        return source
+    if isinstance(source, list) and all(isinstance(part, str) for part in source):
+        return "".join(source)
+    return None
+
+
+def _sort_notebook(content: str, config: Config) -> tuple[str, bool]:
+    notebook = json.loads(content)
+    if not isinstance(notebook, dict):
+        return content, False
+
+    cell_config = Config(config=config, atomic=False)
+    changed = False
+
+    for cell in _notebook_code_cells(notebook):
+        source = cell.get("source")
+        code = _notebook_cell_source(cell)
+        if code is None:
+            continue
+
+        sorted_source, cell_changed = _sort_notebook_code(code, cell_config)
+        if not cell_changed:
+            continue
+
+        changed = True
+        if isinstance(source, list):
+            cell["source"] = sorted_source.splitlines(keepends=True)
+        else:
+            cell["source"] = sorted_source
+
+    if not changed:
+        return content, False
+
+    serialized = json.dumps(
+        notebook, indent=_detect_json_indent(content), ensure_ascii=False
+    )
+    if content.endswith("\r\n"):
+        serialized += "\r\n"
+    elif content.endswith("\n"):
+        serialized += "\n"
+    elif content.endswith("\r"):
+        serialized += "\r"
+    return serialized, True
 
 
 def check_stream(
@@ -544,6 +646,26 @@ def find_imports_in_stream(
     - ****config_kwargs**: Any config modifications.
     """
     config = _config(config=config, **config_kwargs)
+    if file_path and file_path.suffix.lower() == ".ipynb":
+        try:
+            notebook = json.loads(input_stream.read())
+        except json.JSONDecodeError:
+            return
+
+        seen = _seen if _seen is not None else (set() if unique else None)
+        for cell in _notebook_code_cells(notebook):
+            source = _notebook_cell_source(cell)
+            if source is not None:
+                yield from find_imports_in_stream(
+                    StringIO(source),
+                    config=config,
+                    file_path=file_path,
+                    unique=unique,
+                    top_only=top_only,
+                    _seen=seen,
+                )
+        return
+
     identified_imports = identify.imports(
         input_stream, config=config, file_path=file_path, top_only=top_only
     )
