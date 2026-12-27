@@ -1701,6 +1701,28 @@ def test_region_folding_comment_prefix_issue_1922() -> None:
     assert isort.check_code(first_output, config=config)
 
 
+@pytest.mark.parametrize("before", ["", '"""Doc."""\n', "def f():\n    "])
+def test_heading_above_a_comment_near_the_top_is_not_repeated(before: str) -> None:
+    """A comment below a section heading is not the top comment of the file."""
+    indent = "    " if before.endswith(" ") else ""
+    config = Config(import_heading_stdlib="Standard Library")
+    code = f"{before}# Standard Library\n{indent}# needed by b\n{indent}import os\n"
+    assert isort.code(code, config=config) == code
+    assert isort.check_code(code, config=config)
+
+
+def test_heading_above_a_comment_that_moved_to_the_top_is_stable() -> None:
+    """The comment moves up with its import, below the heading that isort writes."""
+    config = Config(
+        import_heading_stdlib="Standard Library", import_heading_thirdparty="Third Party"
+    )
+    output = isort.code("import requests\n# needed by b\nimport os\n", config=config)
+    assert output == (
+        "# Standard Library\n# needed by b\nimport os\n\n# Third Party\nimport requests\n"
+    )
+    assert isort.code(output, config=config) == output
+
+
 def test_balanced_wrapping() -> None:
     """Tests balanced wrapping mode, where the length of individual lines maintain width."""
     test_input = (
