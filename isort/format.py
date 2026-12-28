@@ -58,15 +58,19 @@ def show_unified_diff(
     """
     printer = create_terminal_printer(color_output, output)
     file_name = "" if file_path is None else str(file_path)
-    file_mtime = str(
-        datetime.now() if file_path is None else datetime.fromtimestamp(file_path.stat().st_mtime)
-    )
+    if file_path is None:
+        file_mtime = datetime.now()
+    else:
+        try:
+            file_mtime = datetime.fromtimestamp(file_path.stat().st_mtime)
+        except OSError:
+            file_mtime = datetime.now()
     unified_diff_lines = unified_diff(
         file_input.splitlines(keepends=True),
         file_output.splitlines(keepends=True),
         fromfile=file_name + ":before",
         tofile=file_name + ":after",
-        fromfiledate=file_mtime,
+        fromfiledate=str(file_mtime),
         tofiledate=str(datetime.now()),
     )
     for line in unified_diff_lines:
