@@ -3786,3 +3786,35 @@ def test_later_commented_from_import_keeps_its_comment(
     """A later statement for a module holds a single commented name and keeps the comment on it."""
     assert isort.code(source, config=config) == expected
     assert isort.code(expected, config=config) == expected
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        isort.Config(),
+        isort.Config(profile="black"),
+        isort.Config(profile="google"),
+        isort.Config(force_single_line=True),
+    ],
+)
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from x import a\nfrom x import a as b  # noqa\n",
+        "from x import a  # one\nfrom x import a as b  # two\n",
+        "from x import a as b  # one\nfrom x import a as c  # two\n",
+        "from x import a\nfrom x import a as b\nfrom x import a as c  # noqa\n",
+        "def f():\n    from x import a\n    from x import a as b  # noqa\n",
+    ],
+)
+def test_comment_stays_on_its_aliased_from_import(source: str, config: isort.Config) -> None:
+    """A comment on an aliased import moved to another import of the same name."""
+    assert isort.code(source, config=config) == source
+
+
+def test_comment_on_parenthesized_alias_is_idempotent_with_force_single_line() -> None:
+    """The comment moved to the plain import when isort was run on its own output."""
+    source = "from x import (\n    a,\n    a as b,  # noqa\n)\n"
+    expected = "from x import a\nfrom x import a as b  # noqa\n"
+    assert isort.code(source, force_single_line=True) == expected
+    assert isort.code(expected, force_single_line=True) == expected

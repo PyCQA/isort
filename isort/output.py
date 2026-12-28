@@ -325,6 +325,8 @@ def _build_as_imports(
     line_separator: str,
     config: Config,
     straight_comments: list[str],
+    # Statement comments of the aliased imports, by `Y as Z` in `from X import Y as Z`.
+    alias_comments: dict[str, list[str]],
     nested_comments: dict[str, str],
     # Whether to include the straight import line (e.g. `from X import Y`) in the output. Can be
     # determined by combining star imports.
@@ -361,6 +363,7 @@ def _build_as_imports(
         # the two types: opening-line comments must stay on the "import (" line
         # when parentheses are used, while attribute-line comments stay on the
         # import attribute line.
+        straight_comments = [*straight_comments, *alias_comments.get(as_import, [])]
         opening_line_comments = list(straight_comments)
         specific_comment = nested_comments.pop(as_import, None)
         # Collect the attribute-line comment (if any) separately so it can be
@@ -694,6 +697,12 @@ def _with_from_imports_for_module(
             ]
             only_show_as_imports = True
 
+    alias_comments = {
+        as_import: parsed.categorized_comments["straight"].get(f"{module}.{as_import}", [])
+        for from_import_aliases in as_imports.values()
+        for as_import in from_import_aliases
+    }
+
     from_import_order = {
         from_import: index
         for index, from_import in enumerate(parsed.as_map["from"])
@@ -717,6 +726,7 @@ def _with_from_imports_for_module(
                                 f"{module}.{from_import}", []
                             ),
                         ],
+                        alias_comments=alias_comments,
                         nested_comments=parsed.categorized_comments["nested"].get(module, {}),
                         include_straight_import=(
                             parsed.imports[section][import_key][module][from_import]
@@ -785,6 +795,7 @@ def _with_from_imports_for_module(
                                 straight_comments=parsed.categorized_comments["straight"].get(
                                     f"{module}.{from_import}", []
                                 ),
+                                alias_comments=alias_comments,
                                 nested_comments=parsed.categorized_comments["nested"].get(
                                     module, {}
                                 ),
@@ -889,6 +900,7 @@ def _with_from_imports_for_module(
                     straight_comments=parsed.categorized_comments["straight"].get(
                         f"{module}.{from_import}", []
                     ),
+                    alias_comments=alias_comments,
                     nested_comments=parsed.categorized_comments["nested"].get(module, {}),
                     include_straight_import=False,
                 )
