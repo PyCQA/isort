@@ -447,6 +447,13 @@ class Config(_Config):
 
             if key == "force_to_top":
                 combined_config[key] = _normalize_force_to_top(value)
+            elif key == "line_length" and isinstance(value, float) and not value.is_integer():
+                # `line_length` can legitimately be a non-integral float (for
+                # example, the float("inf") used to represent
+                # `max_line_length = off` in .editorconfig files). Keep that
+                # value instead of overflowing when coercing to int; every
+                # other int setting keeps its strict coercion.
+                combined_config[key] = value
             else:
                 combined_config[key] = type(default_value)(value)
 
@@ -986,6 +993,16 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
                 settings[key] = result
             elif key == "comment_prefix":
                 settings[key] = str(value).strip("'").strip('"')
+            elif (
+                key == "line_length"
+                and existing_value_type is int
+                and isinstance(value, float)
+                and not value.is_integer()
+            ):
+                # Keep a non-integral float `line_length` (such as the
+                # float("inf") used for .editorconfig's `max_line_length = off`)
+                # as-is instead of raising OverflowError when coercing to int.
+                settings[key] = value
             else:
                 settings[key] = existing_value_type(value)
 
