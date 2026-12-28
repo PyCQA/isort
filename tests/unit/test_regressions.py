@@ -3786,3 +3786,70 @@ def test_later_commented_from_import_keeps_its_comment(
     """A later statement for a module holds a single commented name and keeps the comment on it."""
     assert isort.code(source, config=config) == expected
     assert isort.code(expected, config=config) == expected
+
+
+def test_combine_straight_imports_honors_remove_imports() -> None:
+    """``combine_straight_imports`` must still drop modules listed in ``remove_imports``.
+
+    The combined-straight-imports fast path returned before filtering ``remove_imports``,
+    so removed modules remained in the output and ``check_code`` accepted them.
+    """
+    source = "import os\nimport sys\n"
+    expected = "import sys\n"
+
+    assert isort.code(source, combine_straight_imports=True, remove_imports=["os"]) == expected
+    assert (
+        isort.code(source, combine_straight_imports=True, remove_imports=["import os"]) == expected
+    )
+    assert not isort.check_code(
+        "import os, sys\n", combine_straight_imports=True, remove_imports=["os"]
+    )
+    assert isort.check_code(expected, combine_straight_imports=True, remove_imports=["os"])
+
+    # Removing every straight import in a section leaves an empty result.
+    assert isort.code("import os\n", combine_straight_imports=True, remove_imports=["os"]) == ""
+
+    # Order is preserved when combined with only_sections, and lazy imports are handled too.
+    assert (
+        isort.code(
+            "import sys\nimport os\nimport math\n",
+            combine_straight_imports=True,
+            only_sections=True,
+            remove_imports=["os"],
+        )
+        == "import sys, math\n"
+    )
+    assert (
+        isort.code(
+            "lazy import os\nlazy import sys\n",
+            combine_straight_imports=True,
+            remove_imports=["os"],
+        )
+        == "lazy import sys\n"
+    )
+
+
+def test_combine_straight_imports_drops_comments_of_removed_imports() -> None:
+    """Comments belonging to a removed straight import must not attach to remaining ones."""
+    source = (
+        "import math\n"
+        "# comment for os\n"
+        "import os  # inline os\n"
+        "# comment for sys\n"
+        "import sys  # inline sys\n"
+    )
+    expected = "# comment for sys\nimport math, sys  # inline sys\n"
+
+    result = isort.code(source, combine_straight_imports=True, remove_imports=["os"])
+    assert result == expected
+    assert isort.code(result, combine_straight_imports=True, remove_imports=["os"]) == expected
+
+
+def test_combine_straight_imports_combines_remaining_imports_after_removing_alias() -> None:
+    """Removing an aliased straight import allows remaining bare imports to be combined."""
+    source = "import os as operating_system\nimport sys\nimport math\n"
+    expected = "import math, sys\n"
+
+    result = isort.code(source, combine_straight_imports=True, remove_imports=["os"])
+    assert result == expected
+    assert isort.code(result, combine_straight_imports=True, remove_imports=["os"]) == expected
