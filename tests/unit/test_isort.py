@@ -1868,6 +1868,20 @@ foo = 'bar'
     assert isort.check_code(code, lines_before_imports=0)
     assert isort.check_code("\n" + code, lines_before_imports=1)
 
+def test_lines_before_imports_with_comment_above_sorted_import() -> None:
+    """A comment attached to the first sorted import keeps the blank lines
+    before it instead of gaining another blank line on the next run."""
+    code = "import b\n# above\nimport a\n"
+    expected = "\n# above\nimport a\nimport b\n"
+    assert isort.code(code, lines_before_imports=1) == expected
+    assert isort.code(expected, lines_before_imports=1) == expected
+    assert isort.check_code(expected, lines_before_imports=1)
+
+    code = "x = 1\nimport b\n# above\nimport a\n"
+    expected = "x = 1\n\n# above\nimport a\nimport b\n"
+    assert isort.code(code, lines_before_imports=1) == expected
+    assert isort.code(expected, lines_before_imports=1) == expected
+
 
 def test_custom_lines_after_import_section() -> None:
     """Test the case where the number of lines to output after imports has been explicitly set."""
