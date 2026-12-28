@@ -8,6 +8,7 @@ import isort.literal
 from isort.settings import DEFAULT_CONFIG, Config
 
 from . import output, parse
+from ._parse_utils import has_semicolon_continuation
 from .exceptions import ExistingSyntaxErrors, FileSkipComment
 from .format import format_natural, remove_whitespace
 from .settings import FILE_SKIP_COMMENTS
@@ -389,6 +390,20 @@ def process(
                                 stripped_line = line.strip().split("#")[0]
                                 import_statement += line
 
+                    if has_semicolon_continuation(import_statement):
+                        if import_section:
+                            next_import_section = import_statement
+                            if contains_imports:
+                                section_lines = import_section.splitlines(keepends=True)
+                                while section_lines and section_lines[-1].lstrip().startswith("#"):
+                                    next_import_section = section_lines.pop() + next_import_section
+                                import_section = "".join(section_lines)
+                            next_indent = new_indent
+                            next_cimports = cimports
+                            line = ""
+                        else:
+                            line = import_statement
+                        not_imports = True
                     # The skip-comment clause keeps a per-line ``isort: skip`` import exactly
                     # where it is: when earlier imports have already been collected into
                     # the current section, the skipped statement is treated as a section
@@ -396,7 +411,7 @@ def process(
                     # preceding import (most commonly a ``__future__`` import, which is
                     # always floated to the top) makes isort splice the sorted block
                     # ahead of the skipped line and relocate it below the block. See #2092.
-                    if (
+                    elif (
                         (
                             import_statement.lstrip().startswith("from")
                             and "import" not in import_statement
