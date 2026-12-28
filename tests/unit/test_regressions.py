@@ -3786,3 +3786,34 @@ def test_later_commented_from_import_keeps_its_comment(
     """A later statement for a module holds a single commented name and keeps the comment on it."""
     assert isort.code(source, config=config) == expected
     assert isort.code(expected, config=config) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "cimport numpy as cnp\n\n# Python-level imports\nimport numpy as np\n\nx = 1\n",
+            "cimport numpy as cnp\n\n# Python-level imports\nimport numpy as np\n\nx = 1\n",
+        ),
+        (
+            "import numpy as np\n\n# C-level imports\ncimport numpy as cnp\n\nx = 1\n",
+            "import numpy as np\n\n# C-level imports\ncimport numpy as cnp\n\nx = 1\n",
+        ),
+        (
+            "cimport x\nimport b\n# about a\nimport a\n",
+            "cimport x\n\n# about a\nimport a\nimport b\n",
+        ),
+        (
+            "def f():\n    cimport a\n    # about b\n    # more\n    import b\n    return 1\n",
+            "def f():\n    cimport a\n    # about b\n    # more\n    import b\n    return 1\n",
+        ),
+    ],
+)
+def test_comment_above_first_import_after_cimports_stays_attached(
+    source: str, expected: str
+) -> None:
+    """A comment directly above the first import after a switch between cimports and
+    imports stays directly above that import instead of being split off by a blank line.
+    """
+    assert isort.code(source, extension="pyx") == expected
+    assert isort.code(expected, extension="pyx") == expected

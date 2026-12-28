@@ -435,6 +435,20 @@ def process(
                             if not (import_section and did_contain_imports):
                                 indent = new_indent
                             if import_section:
+                                if cimport_statement != cimports and did_contain_imports:
+                                    # Comments directly above the first import of the new
+                                    # cimport or import section describe that import, so
+                                    # they move to the new section with it.
+                                    section_lines = import_section.splitlines(keepends=True)
+                                    comments_start = len(section_lines)
+                                    while comments_start and section_lines[
+                                        comments_start - 1
+                                    ].lstrip().startswith("#"):
+                                        comments_start -= 1
+                                    import_statement = (
+                                        "".join(section_lines[comments_start:]) + import_statement
+                                    )
+                                    import_section = "".join(section_lines[:comments_start])
                                 next_cimports = cimport_statement
                                 next_import_section = import_statement
                                 import_statement = ""
