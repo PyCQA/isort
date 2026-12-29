@@ -217,6 +217,7 @@ class _Config:
     src_paths: tuple[Path, ...] = ()
     remove_redundant_aliases: bool = False
     float_to_top: bool = False
+    files: tuple[str, ...] = ()
     filter_files: bool = False
     formatter: str = ""
     formatting_function: Callable[[str, str, object], str] | None = None

@@ -1035,11 +1035,7 @@ def main(argv: Sequence[str] | None = None, stdin: TextIOWrapper | None = None) 
             warn(f"virtual_env dir does not exist: {arguments['virtual_env']}", stacklevel=2)
 
     file_names = arguments.pop("files", [])
-    if not file_names and not show_config:
-        print(QUICK_GUIDE)
-        if arguments:
-            sys.exit("Error: arguments passed in without any paths or content.")
-        return
+    has_arguments = bool(arguments)
     if "settings_path" not in arguments:
         arguments["settings_path"] = (
             arguments.get("filename", None) or os.getcwd()
@@ -1082,6 +1078,15 @@ def main(argv: Sequence[str] | None = None, stdin: TextIOWrapper | None = None) 
     if show_config:
         print(json.dumps(asdict(config), indent=4, separators=(",", ": "), default=_preconvert))
         return
+    if not file_names:
+        file_names = [
+            os.path.abspath(os.path.join(config.directory, path)) for path in config.files if path
+        ]
+        if not file_names:
+            print(QUICK_GUIDE)
+            if has_arguments:
+                sys.exit("Error: arguments passed in without any paths or content.")
+            return
     if file_names == ["-"]:
         file_path = Path(stream_filename) if stream_filename else None
         if show_files:

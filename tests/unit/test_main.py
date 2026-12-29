@@ -1529,3 +1529,53 @@ def test_cli_absolute_src_path_glob(
     main.main([str(file), "--src", str(tmp_path / pattern), "--show-config"])
     config = json.loads(capsys.readouterr().out)
     assert config["src_paths"] == [str(source)]
+
+
+@pytest.mark.parametrize(
+    ("config_name", "settings"),
+    [
+        ("pyproject.toml", '[tool.isort]\nfiles = ["pkg", "other.py"]\n'),
+        (".isort.cfg", "[settings]\nfiles = pkg,other.py\n"),
+    ],
+)
+def test_configured_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    config_name: str,
+    settings: str,
+) -> None:
+    (tmp_path / config_name).write_text(settings)
+    package = tmp_path / "pkg"
+    package.mkdir()
+    module = package / "example.py"
+    other = tmp_path / "other.py"
+    explicit = tmp_path / "explicit.py"
+    source = "import sys\nimport os\n"
+    for path in (module, other, explicit):
+        path.write_text(source)
+    monkeypatch.chdir(package)
+
+    main.main(["--show-files"])
+    assert set(capsys.readouterr().out.splitlines()) == {str(module), str(other)}
+    with pytest.raises(SystemExit) as error:
+        main.main(["--check"])
+    assert error.value.code == 1
+    assert module.read_text() == source
+
+    main.main([str(explicit)])
+    assert explicit.read_text() == "import os\nimport sys\n"
+    assert module.read_text() == other.read_text() == source
+
+    main.main([])
+    assert module.read_text() == other.read_text() == "import os\nimport sys\n"
+    main.main(["--check"])
+
+
+def test_configured_files_stdin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".isort.cfg").write_text("[settings]\nfiles = missing.py\n")
+    main.main(["-"], stdin=as_stream("import sys\nimport os\n"))
+    assert capsys.readouterr().out == "import os\nimport sys\n"
