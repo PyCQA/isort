@@ -3860,6 +3860,16 @@ def test_commented_from_imports_are_stable_across_runs(source: str, config: isor
             "from x import an_extremely_long_name  # type: ignore[attr-defined]  # NOQA\n",
             isort.Config(multi_line_output=WrapModes.NOQA, line_length=40),
         ),
+        (
+            "from x import (  # explanation\n    a,  # noqa: F401\n    b,  # another explanation\n)\n",
+            "from x import a  # explanation; noqa: F401\nfrom x import b  # another explanation\n",
+            isort.Config(),
+        ),
+        (
+            "from x import a  # explanation; noqa: F401\nfrom x import b  # explanation; noqa: F401\n",
+            "from x import a, b  # explanation; noqa: F401\n",
+            isort.Config(),
+        ),
     ],
 )
 def test_later_commented_from_import_keeps_its_comment(
