@@ -5638,6 +5638,19 @@ def test_only_sections() -> None:
     assert isort.code(test_input, only_sections=True) == test_input
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from foo import b, a\nfrom foo import c as d\nfrom foo import a as e\n",
+        "from foo import a, b\nfrom foo import b as c\nfrom foo import a as d\n",
+        "def f():\n    from foo import a, b\n    from foo import b as c\n    from foo import a as d\n",
+    ],
+)
+def test_only_sections_keeps_order_of_aliased_from_imports(source: str) -> None:
+    """Aliased imports were reordered to follow the plain imports of the same names."""
+    assert isort.code(source, only_sections=True) == source
+
+
 def test_combine_straight_imports() -> None:
     """Tests to ensure that combine_straight_imports works correctly"""
 
