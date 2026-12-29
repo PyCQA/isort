@@ -874,7 +874,7 @@ def _with_from_imports_for_module(
             output.append(grouped_from_import_statement)
             first_statement = False
 
-        if config.no_inline_sort:
+        if config.no_inline_sort or config.only_sections:
             aliased_from_imports.sort(key=lambda name: from_import_order[f"{module}.{name}"])
 
         for from_import in aliased_from_imports:
