@@ -972,6 +972,51 @@ def test_remove_imports() -> None:
     assert test_output == ""
 
 
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        (
+            "if TYPE_CHECKING:\n    from foo import Bar\n\nx = 1\n",
+            "if TYPE_CHECKING:\n    pass\n\nx = 1\n",
+        ),
+        (
+            "try:\n    import foo\nexcept ImportError:\n    import foo\n",
+            "try:\n    pass\nexcept ImportError:\n    pass\n",
+        ),
+        ("def f():\n\timport foo\n", "def f():\n\tpass\n"),
+        # Another import follows, but outside of the block.
+        (
+            "if TYPE_CHECKING:\n    import foo\n\nimport os\n",
+            "if TYPE_CHECKING:\n    pass\n\nimport os\n",
+        ),
+        # A comment alone does not make a valid block.
+        (
+            "if x:\n    import foo\n    # isort: split\ny = 1\n",
+            "if x:\n    pass\n    # isort: split\ny = 1\n",
+        ),
+        # The block still has code in it.
+        ("def f():\n    import foo\n\n    return 1\n", "def f():\n    return 1\n"),
+        ("def f():\n    import foo\n    import os\n", "def f():\n    import os\n"),
+    ],
+)
+def test_remove_imports_keeps_indented_blocks_valid(code: str, expected: str) -> None:
+    """Removing every import of an indented block must not leave the block empty."""
+    assert isort.code(code, remove_imports=["foo"]) == expected
+    assert isort.code(expected, remove_imports=["foo"]) == expected
+    assert not isort.check_code(code, remove_imports=["foo"])
+    assert isort.check_code(expected, remove_imports=["foo"])
+
+
+def test_remove_imports_reports_removing_the_only_import(tmp_path: Path) -> None:
+    """Files should be updated even if nothing is left of their only import section."""
+    source_file = tmp_path / "source.py"
+    source_file.write_text("import foo\n", encoding="utf-8")
+
+    assert not isort.check_file(source_file, remove_imports=["foo"])
+    assert isort.file(source_file, remove_imports=["foo"])
+    assert source_file.read_text(encoding="utf-8") == ""
+
+
 def test_comments_above() -> None:
     """Test to ensure comments above an import will stay in place"""
     test_input = "import os\n\nfrom x import y\n\n# comment\nfrom z import __version__, api\n"

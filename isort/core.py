@@ -530,6 +530,14 @@ def process(
                         extension,
                         import_type="cimport" if cimports else "import",
                     )
+                    if (
+                        indent
+                        and not sorted_import_section
+                        and not _is_code_in_block(next_import_section or line, indent)
+                    ):
+                        # Every import was removed and nothing else follows in this block.
+                        sorted_import_section = "pass"
+
                     if not (import_section.strip() and not sorted_import_section):
                         if indent:
                             if next_import_section and not next_indent:
@@ -562,6 +570,8 @@ def process(
                             # With ``lines_before_imports`` set, the next section is
                             # already preceded by exactly that many blank lines.
                             output_stream.write(line_separator)
+                    else:
+                        made_changes = made_changes or bool(raw_import_section.strip())
 
                 if indent:
                     output_stream.write(line_to_write)
@@ -604,6 +614,11 @@ def process(
             print(output_str)
 
     return made_changes
+
+
+def _is_code_in_block(line: str, indent: str) -> bool:
+    """Return whether a line is a statement at the given indentation, not just a comment."""
+    return line.startswith(indent) and not line.lstrip().startswith("#")
 
 
 def _indented_config(config: Config, indent: str) -> Config:
