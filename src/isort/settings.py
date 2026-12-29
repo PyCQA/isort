@@ -605,8 +605,12 @@ class Config(_Config):
 
     def _matches_skip(self, file_path: Path) -> bool:
         """Match configured paths, path components, and glob patterns."""
-        if self.directory and Path(self.directory) in file_path.resolve().parents:
-            file_name = os.path.relpath(file_path.resolve(), self.directory)
+        if self.directory:
+            resolved_path = file_path.resolve()
+            if Path(self.directory) in resolved_path.parents:
+                file_name = os.path.relpath(resolved_path, self.directory)
+            else:
+                file_name = str(file_path)
         else:
             file_name = str(file_path)
 

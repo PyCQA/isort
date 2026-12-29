@@ -175,6 +175,29 @@ class TestConfig:
         assert Config().is_skipped(Path("C:\\path\\isort.py"))
         assert Config(skip=["/path/isort.py"]).is_skipped(Path("C:\\path\\isort.py"))
 
+    def test_matches_skip_resolves_path_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        root = tmp_path.resolve()
+        inside = root / "pkg" / "mod.py"
+        inside.parent.mkdir()
+        inside.touch()
+
+        calls = 0
+        real_resolve = Path.resolve
+
+        def counting_resolve(self: Path, strict: bool = False) -> Path:
+            nonlocal calls
+            if self == inside:
+                calls += 1
+            return real_resolve(self, strict=strict)
+
+        monkeypatch.setattr(Path, "resolve", counting_resolve)
+
+        config = Config(directory=str(root), skip=["mod.py"])
+        assert config._matches_skip(inside) is True
+        assert calls == 1
+
     @pytest.mark.parametrize("skip_path", ["src/resources.py", "src\\resources.py"])
     def test_skip_relative_existing_file_path(
         self,
