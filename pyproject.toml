@@ -98,9 +98,9 @@ dependencies = [
 ]
 exclude = [
     # Keep `python -m isort` working in mypyc wheels.
-    "isort/__main__.py",
+    "src/isort/__main__.py",
     # We rely on `__dict__` to make Exceptions pickable, mypyc removes this attribute.
-    "isort/exceptions.py"
+    "src/isort/exceptions.py"
 ]
 
 [dependency-groups]
