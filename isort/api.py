@@ -15,6 +15,7 @@ __all__ = (
 )
 
 import contextlib
+import json
 import os
 import shutil
 import sys
@@ -131,6 +132,56 @@ def check_code_string(
     )
 
 
+def _check_stream_syntax(
+    content: str,
+    content_source: str,
+    extension: str,
+    config: Config,
+    *,
+    existing: bool,
+) -> None:
+    try:
+        compile(content, content_source, "exec", flags=0, dont_inherit=True)
+    except SyntaxError:
+        if extension not in CYTHON_EXTENSIONS:
+            error_type = ExistingSyntaxErrors if existing else IntroducedSyntaxErrors
+            raise error_type(content_source)
+        if config.verbose:
+            warn(
+                f"{content_source} Python AST errors found but ignored due to Cython extension",
+                stacklevel=4,
+            )
+
+
+def _prepare_atomic_stream(
+    input_stream: TextIO,
+    output_stream: TextIO,
+    content_source: str,
+    extension: str,
+    config: Config,
+) -> tuple[TextIO, TextIO]:
+    file_content = input_stream.read()
+    _check_stream_syntax(file_content, content_source, extension, config, existing=True)
+    internal_output = output_stream if output_stream.readable() else StringIO()
+    return StringIO(file_content), internal_output
+
+
+def _finalize_atomic_output(
+    internal_output: TextIO,
+    output_stream: TextIO,
+    content_source: str,
+    extension: str,
+    config: Config,
+) -> None:
+    internal_output.seek(0)
+    _check_stream_syntax(
+        internal_output.read(), content_source, extension, config, existing=False
+    )
+    internal_output.seek(0)
+    if internal_output != output_stream:
+        output_stream.write(internal_output.read())
+
+
 def sort_stream(
     input_stream: TextIO,
     output_stream: TextIO,
@@ -185,24 +236,17 @@ def sort_stream(
     if not disregard_skip and file_path and config.is_skipped(file_path):
         raise FileSkipSetting(content_source)
 
+    if extension.lower() == "ipynb":
+        notebook_content = input_stream.read()
+        sorted_notebook, changed = _sort_notebook(notebook_content, config)
+        output_stream.write(sorted_notebook)
+        return changed
+
     _internal_output = output_stream
-
     if config.atomic:
-        try:
-            file_content = input_stream.read()
-            compile(file_content, content_source, "exec", flags=0, dont_inherit=True)
-        except SyntaxError:
-            if extension not in CYTHON_EXTENSIONS:
-                raise ExistingSyntaxErrors(content_source)
-            if config.verbose:
-                warn(
-                    f"{content_source} Python AST errors found but ignored due to Cython extension",
-                    stacklevel=2,
-                )
-        input_stream = StringIO(file_content)
-
-        if not output_stream.readable():
-            _internal_output = StringIO()
+        input_stream, _internal_output = _prepare_atomic_stream(
+            input_stream, output_stream, content_source, extension, config
+        )
 
     try:
         changed = core.process(
@@ -216,22 +260,111 @@ def sort_stream(
         raise FileSkipComment(content_source)
 
     if config.atomic:
-        _internal_output.seek(0)
-        try:
-            compile(_internal_output.read(), content_source, "exec", flags=0, dont_inherit=True)
-        except SyntaxError:  # pragma: no cover
-            if extension not in CYTHON_EXTENSIONS:
-                raise IntroducedSyntaxErrors(content_source)
-            if config.verbose:
-                warn(
-                    f"{content_source} Python AST errors found but ignored due to Cython extension",
-                    stacklevel=2,
-                )
-        _internal_output.seek(0)
-        if _internal_output != output_stream:
-            output_stream.write(_internal_output.read())
+        _finalize_atomic_output(
+            _internal_output, output_stream, content_source, extension, config
+        )
 
     return changed
+
+
+def _sort_notebook_code(code: str, config: Config) -> tuple[str, bool]:
+    output = StringIO()
+    try:
+        changed = sort_stream(
+            StringIO(code),
+            output,
+            extension="py",
+            config=config,
+            disregard_skip=True,
+            raise_on_skip=False,
+        )
+    except (ExistingSyntaxErrors, IntroducedSyntaxErrors):
+        return code, False
+
+    if not changed:
+        return code, False
+
+    output.seek(0)
+    return output.read(), True
+
+
+def _detect_json_indent(content: str) -> str | None:
+    for line in content.splitlines()[1:]:
+        stripped = line.lstrip(" \t")
+        if stripped:
+            indent = line[: len(line) - len(stripped)]
+            return indent or None
+    return None
+
+
+def _notebook_code_cells(notebook: Any) -> Iterator[dict[str, Any]]:
+    if not isinstance(notebook, dict):
+        return
+
+    cells: list[Any] = []
+    if isinstance(notebook.get("cells"), list):
+        cells.extend(notebook["cells"])
+    if isinstance(notebook.get("worksheets"), list):
+        for worksheet in notebook["worksheets"]:
+            if isinstance(worksheet, dict) and isinstance(worksheet.get("cells"), list):
+                cells.extend(worksheet["cells"])
+
+    for cell in cells:
+        if isinstance(cell, dict) and cell.get("cell_type") == "code":
+            yield cell
+
+
+def _notebook_cell_source(cell: dict[str, Any]) -> str | None:
+    source = cell.get("source")
+    if isinstance(source, str):
+        return source
+    if isinstance(source, list) and all(isinstance(part, str) for part in source):
+        return "".join(source)
+    return None
+
+
+def _sort_notebook(content: str, config: Config) -> tuple[str, bool]:
+    try:
+        notebook = json.loads(content)
+    except json.JSONDecodeError:
+        return content, False
+    if not isinstance(notebook, dict):
+        return content, False
+
+    cell_config = Config(config=config, atomic=False)
+    changed = False
+
+    for cell in _notebook_code_cells(notebook):
+        source = cell.get("source")
+        code = _notebook_cell_source(cell)
+        if code is None:
+            continue
+
+        sorted_source, cell_changed = _sort_notebook_code(code, cell_config)
+        if not cell_changed:
+            continue
+
+        changed = True
+        if isinstance(source, list):
+            cell["source"] = sorted_source.splitlines(keepends=True)
+        else:
+            cell["source"] = sorted_source
+
+    if not changed:
+        return content, False
+
+    serialized = json.dumps(
+        notebook, indent=_detect_json_indent(content), ensure_ascii=False
+    )
+    if "\r\n" in content:
+        serialized = serialized.replace("\n", "\r\n")
+    elif "\r" in content:
+        serialized = serialized.replace("\n", "\r")
+
+    trailing = content[len(content.rstrip("\r\n")) :]
+    if trailing:
+        serialized += trailing
+    return serialized, True
 
 
 def check_stream(
@@ -524,6 +657,68 @@ def find_imports_in_code(
     )
 
 
+def _import_key(identified_import: identify.Import, unique: bool | ImportKey) -> str | None:
+    if unique in (True, ImportKey.ALIAS):
+        return identified_import.statement()
+    if unique == ImportKey.ATTRIBUTE:
+        return f"{identified_import.module}.{identified_import.attribute}"
+    if unique == ImportKey.MODULE:
+        return identified_import.module
+    if unique == ImportKey.PACKAGE:
+        return identified_import.module.split(".")[0]
+    return None
+
+
+def _find_imports_in_code_stream(
+    input_stream: TextIO,
+    config: Config,
+    file_path: Path | None,
+    unique: bool | ImportKey,
+    top_only: bool,
+    seen: set[str] | None,
+) -> Iterator[identify.Import]:
+    identified_imports = identify.imports(
+        input_stream, config=config, file_path=file_path, top_only=top_only
+    )
+    if not unique:
+        yield from identified_imports
+        return
+
+    seen = set() if seen is None else seen
+    for identified_import in identified_imports:
+        key = _import_key(identified_import, unique)
+        if key and key not in seen:
+            seen.add(key)
+            yield identified_import
+
+
+def _find_imports_in_notebook_stream(
+    input_stream: TextIO,
+    config: Config,
+    file_path: Path | None,
+    unique: bool | ImportKey,
+    top_only: bool,
+    seen: set[str] | None,
+) -> Iterator[identify.Import]:
+    try:
+        notebook = json.load(input_stream)
+    except json.JSONDecodeError:
+        return
+
+    notebook_seen = seen if seen is not None else (set() if unique else None)
+    for cell in _notebook_code_cells(notebook):
+        source = _notebook_cell_source(cell)
+        if source is not None:
+            yield from _find_imports_in_code_stream(
+                StringIO(source),
+                config=config,
+                file_path=file_path,
+                unique=unique,
+                top_only=top_only,
+                seen=notebook_seen,
+            )
+
+
 def find_imports_in_stream(
     input_stream: TextIO,
     config: Config = DEFAULT_CONFIG,
@@ -544,26 +739,15 @@ def find_imports_in_stream(
     - ****config_kwargs**: Any config modifications.
     """
     config = _config(config=config, **config_kwargs)
-    identified_imports = identify.imports(
-        input_stream, config=config, file_path=file_path, top_only=top_only
+    if file_path and file_path.suffix.lower() == ".ipynb":
+        yield from _find_imports_in_notebook_stream(
+            input_stream, config, file_path, unique, top_only, _seen
+        )
+        return
+
+    yield from _find_imports_in_code_stream(
+        input_stream, config, file_path, unique, top_only, _seen
     )
-    if not unique:
-        yield from identified_imports
-
-    seen: set[str] = set() if _seen is None else _seen
-    for identified_import in identified_imports:
-        if unique in (True, ImportKey.ALIAS):
-            key = identified_import.statement()
-        elif unique == ImportKey.ATTRIBUTE:
-            key = f"{identified_import.module}.{identified_import.attribute}"
-        elif unique == ImportKey.MODULE:
-            key = identified_import.module
-        elif unique == ImportKey.PACKAGE:  # pragma: no branch # type checking ensures this
-            key = identified_import.module.split(".")[0]
-
-        if key and key not in seen:
-            seen.add(key)
-            yield identified_import
 
 
 def find_imports_in_file(

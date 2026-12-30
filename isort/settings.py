@@ -36,7 +36,7 @@ from .wrap_modes import WrapModes
 from .wrap_modes import from_string as wrap_mode_from_string
 
 CYTHON_EXTENSIONS = frozenset({"pyx", "pxd"})
-SUPPORTED_EXTENSIONS = frozenset({"py", "pyi", *CYTHON_EXTENSIONS})
+SUPPORTED_EXTENSIONS = frozenset({"py", "pyi", "ipynb", *CYTHON_EXTENSIONS})
 BLOCKED_EXTENSIONS = frozenset({"pex"})
 FILE_SKIP_COMMENTS: tuple[str, ...] = (
     "isort:" + "skip_file",
