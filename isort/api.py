@@ -490,7 +490,10 @@ def sort_file(
                     return False
 
             if not config.quiet and not output:
-                print(f"Fixing {source_file.path}")
+                try:
+                    print(f"Fixing {source_file.path}")
+                except UnicodeEncodeError:  # stdout cannot print this file name
+                    print(f"Fixing {str(source_file.path)!a}")
 
             is_changed_event.set()
 
