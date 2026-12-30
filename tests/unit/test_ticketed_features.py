@@ -1080,6 +1080,27 @@ def use_libc_math():
     )
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from .cimport_utils import helper\n",
+        "from pkg.cimports import x\n",
+        "import os\n\nfrom mypkg.cimportutils import y\n",
+    ],
+)
+def test_module_named_like_cimport_stays_import(code: str) -> None:
+    """A module whose name starts with ``cimport`` is a plain Python import."""
+    assert isort.code(code) == code
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["from .cimport a\n", "from ..cimport a\n", "from .cimport (a)\n", "from .cimport *\n"],
+)
+def test_relative_cimport_without_space_stays_cimport(code: str) -> None:
+    assert " cimport " in isort.code(code)
+
+
 def test_unindented_comment_in_indented_block_issue_1899() -> None:
     """Test that unindented comments before indented imports are not corrupted.
 
