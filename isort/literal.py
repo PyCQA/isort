@@ -71,9 +71,15 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
     line_separator = _infer_line_separator(code, config.line_ending)
 
     prefix_length = len(f"{variable_name} {operator} ")
-    variable_value = sort_function(
-        value, config, prefix_length, preserve_trailing_comma, line_separator
-    )
+    try:
+        variable_value = sort_function(
+            value, config, prefix_length, preserve_trailing_comma, line_separator
+        )
+    except TypeError as error:
+        # The literal parsed, but its elements can't be ordered against each other
+        # (e.g. ``[1, "a"]``, ``[1j, 2j]`` or ``[None, "a"]``). Report it like any
+        # other literal isort can't sort instead of crashing with a raw TypeError.
+        raise LiteralParsingFailure(code, error) from error
     sorted_value_code = f"{variable_name} {operator} {variable_value}"
     if config.formatting_function:
         sorted_value_code = config.formatting_function(

@@ -192,3 +192,22 @@ def test_wrapped_literal_infers_crlf_from_source() -> None:
     result = isort.literal.assignment(code, "tuple", "py", config=Config(profile="black"))
     expected = '__all__ = (\r\n    "name_00",\r\n    "name_01",\r\n)'
     assert result == expected
+
+
+def test_incomparable_elements_raise_literal_parsing_failure() -> None:
+    """Literals whose elements can't be compared must raise a handled isort error."""
+    cases = [
+        ("x = [1, 'a']", "list"),
+        ("x = [None, 'a']", "list"),
+        ("x = [1j, 2j]", "list"),
+        ("x = [..., 1]", "list"),
+        ("x = {'a', 1}", "set"),
+        ("x = (1, 'a')", "tuple"),
+        ("x = {'a': None, 'b': 1}", "dict"),
+    ]
+    for code, sort_type in cases:
+        with pytest.raises(exceptions.LiteralParsingFailure):
+            isort.literal.assignment(code, sort_type, "py")
+
+    with pytest.raises(exceptions.LiteralParsingFailure):
+        isort.code("# isort: list\nx = [1, 'a']\n\n")
