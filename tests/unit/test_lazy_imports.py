@@ -1,3 +1,6 @@
+import pytest
+
+import isort
 from isort import Config, parse
 
 from .utils import isort_test
@@ -188,3 +191,16 @@ def test_force_sort_within_sections_sorts_lazy_by_module_name() -> None:
         "lazy import a.b\nlazy from m import a\nlazy from n import q as r\nlazy import z\n",
         force_sort_within_sections=True,
     )
+
+
+@pytest.mark.parametrize(
+    ("statement", "expected"),
+    [
+        ("lazy import json", "import os\nlazy import json\n"),
+        ("lazy from a import x", "import os\n\nlazy from a import x\n"),
+        ("lazy import os.path", "import os\nlazy import os.path\n"),
+    ],
+)
+def test_add_imports_keeps_lazy_statement(statement: str, expected: str) -> None:
+    assert isort.code("import os\n", add_imports=[statement]) == expected
+    assert isort.code(expected, add_imports=[statement]) == expected

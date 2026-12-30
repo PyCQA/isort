@@ -30,7 +30,7 @@ def format_simplified(import_line: str) -> str:
 
 def format_natural(import_line: str) -> str:
     import_line = import_line.strip()
-    if not import_line.startswith("from ") and not import_line.startswith("import "):
+    if not import_line.startswith(("from ", "import ", "lazy ")):
         if "." not in import_line:
             return f"import {import_line}"
         parts = import_line.split(".")
