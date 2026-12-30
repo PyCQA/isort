@@ -44,9 +44,6 @@ def test_plone(tmp_path: Path) -> None:
     run_isort([str(tmp_path / "src"), "--skip", "languagefallback.py"])
 
 
-@pytest.mark.skip(
-    "Skip for now as #2295 introduce a breaking change. Can be re-enabled after pandas has updated."
-)
 def test_pandas(tmp_path: Path) -> None:
     git_clone("https://github.com/pandas-dev/pandas.git", tmp_path)
     run_isort((str(tmp_path / "pandas"), "--skip", "__init__.py"))

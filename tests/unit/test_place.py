@@ -3,8 +3,50 @@
 from functools import partial
 from pathlib import Path
 
+import pytest
+
+import isort
 from isort import place, sections
 from isort.settings import Config
+
+
+@pytest.mark.parametrize(
+    ("pattern", "name", "matches"),
+    [
+        ("acme_v?", "acme_v", False),
+        ("acme_v?", "acme_v1", True),
+        ("acme_v?", "acme_v12", False),
+        ("acme_v?", "acme_v.child", False),
+        ("acme_v?", "acme_v1.child", True),
+        ("acme_??", "acme_", False),
+        ("acme_??", "acme_a", False),
+        ("acme_??", "acme_ab", True),
+        ("acme_*?", "acme_", False),
+        ("acme_*?", "acme_a", True),
+        ("acme_*?", "acme_abc", True),
+        ("acme_v?", "acme_vπ", True),
+    ],
+)
+@pytest.mark.parametrize("section", ["FIRSTPARTY", "CUSTOM"])
+def test_known_question_mark_requires_one_character(
+    pattern: str, name: str, matches: bool, section: str
+) -> None:
+    if section == "FIRSTPARTY":
+        config = Config(known_first_party=[pattern], src_paths=())
+    else:
+        config = Config(
+            known_custom=[pattern],
+            src_paths=(),
+            sections=("FUTURE", "STDLIB", "THIRDPARTY", "FIRSTPARTY", "CUSTOM", "LOCALFOLDER"),
+        )
+    assert place.module(name, config) == (section if matches else "THIRDPARTY")
+
+
+def test_known_question_mark_import_grouping() -> None:
+    assert (
+        isort.code("import acme_v1\nimport acme_v\n", known_first_party=["acme_v?"], src_paths=())
+        == "import acme_v\n\nimport acme_v1\n"
+    )
 
 
 def test_module(src_path: Path) -> None:
