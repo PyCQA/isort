@@ -1,4 +1,5 @@
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -429,3 +430,43 @@ def test_find_preserves_symlinks_without_git_root(tmp_path: Path) -> None:
     assert tuple(files.find([external_link], Config(directory=str(project)), [], [])) == (
         external_link,
     )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Creating symlinks requires extra privileges")
+@pytest.mark.parametrize("alias_first", [False, True])
+@pytest.mark.parametrize("follow_links", [False, True])
+def test_unfollowed_link_does_not_hide_real_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    alias_first: bool,
+    follow_links: bool,
+) -> None:
+    package = tmp_path / "package"
+    package.mkdir()
+    source = package / "module.py"
+    source.write_text("import sys\nimport os\n")
+    (tmp_path / "alias").symlink_to(package, target_is_directory=True)
+    original_walk = os.walk
+
+    def ordered_walk(
+        top: str | Path, topdown: bool, followlinks: bool
+    ) -> Iterator[tuple[str, list[str], list[str]]]:
+        for root, directories, filenames in original_walk(
+            top, topdown=topdown, followlinks=followlinks
+        ):
+            directories.sort(reverse=not alias_first)
+            yield root, directories, filenames
+
+    monkeypatch.setattr(os, "walk", ordered_walk)
+    config = Config(directory=str(tmp_path), follow_links=follow_links)
+    found = list(files.find([tmp_path], config, [], []))
+    assert len(found) == 1
+    assert Path(found[0]).resolve() == source
+    if not follow_links:
+        assert found == [str(source)]
+
+    arguments = [str(tmp_path)]
+    if not follow_links:
+        arguments.append("--dont-follow-links")
+    main(arguments)
+    assert source.read_text() == "import os\nimport sys\n"
