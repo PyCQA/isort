@@ -1835,15 +1835,35 @@ Tells isort to apply changes interactively.
 
 ## Files
 
-One or more Python source files that need their imports sorted.
+Default files or directories to sort when no paths are passed to isort. Relative paths start at the directory containing the configuration file. Command-line paths or stdin (`-`) replace these defaults.
 
-**Type:** String  
-**Default:** `None`  
-**Config default:** ` `  
-**Python & Config File Name:** **Not Supported**  
+**Type:** List of Strings<br>
+**Default:** `()`<br>
+**Config default:** `[]`<br>
+**Python & Config File Name:** files<br>
 **CLI Flags:**
 
-- 
+- Positional arguments
+
+**Examples:**
+
+### Example `.isort.cfg`
+
+```
+[settings]
+files=src,tests
+```
+
+### Example `pyproject.toml`
+
+```
+[tool.isort]
+files = ["src", "tests"]
+```
+
+### Example cli usage
+
+`isort src tests`
 
 ## Dont Follow Links
 

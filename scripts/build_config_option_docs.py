@@ -107,6 +107,11 @@ class Example:
 
 description_mapping: dict[str, str]
 description_mapping = {
+    "files": (
+        "Default files or directories to sort when no paths are passed to isort. "
+        "Relative paths start at the directory containing the configuration file. "
+        "Command-line paths or stdin (`-`) replace these defaults."
+    ),
     "length_sort_sections": "Sort the given sections by length",
     "forced_separate": "Force certain sub modules to show separately",
     "sections": "What sections isort should display imports for and in what order",
@@ -142,6 +147,11 @@ description_mapping = {
 
 example_mapping: dict[str, Example]
 example_mapping = {
+    "files": Example(
+        cfg="files=src,tests",
+        pyproject_toml='files = ["src", "tests"]',
+        cli="isort src tests",
+    ),
     "force_to_top": Example(
         cfg="""
 force_to_top=torch,tensorflow
@@ -385,7 +395,7 @@ def config_options() -> Generator[ConfigOption, None, None]:
 
         cli = cli_actions.pop(name, None)
         if cli:
-            extra_kwargs["cli_options"] = cli.option_strings
+            extra_kwargs["cli_options"] = cli.option_strings or ("Positional arguments",)
             if cli.help and not description:
                 description = cli.help
 
