@@ -194,7 +194,8 @@ format.exclude = [ "README.md", "docs/configuration/multi_line_output_modes.md"]
 
 [tool.isort]
 profile = "hug"
-src_paths = ["isort", "tests"]
+src_paths = ["src", "tests"]
+known_first_party = ["isort"]
 skip = [
     "tests/unit/example_crlf_file.py"
 ]
