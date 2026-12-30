@@ -11,6 +11,7 @@ from ._parse_utils import (
     _ImportType,
     closes_parenthesized_import,
     collect_import_continuation,
+    honors_noqa,
     import_type,
     normalize_from_import_string,
     normalize_line,
@@ -48,6 +49,11 @@ def _infer_line_separator(contents: str | None, configured: str) -> str:
     if "\r" in contents:
         return "\r"
     return "\n"
+
+
+def _is_skipped(line: str, config: Config) -> bool:
+    """Return whether an 'isort: skip' or honored 'noqa' comment keeps the line's import as is."""
+    return "isort:skip" in line or "isort: skip" in line or honors_noqa(line, config)
 
 
 ParsedImports = TypedDict(
@@ -170,15 +176,11 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                     import_index -= 1
             else:
                 commentless = line.split("#", 1)[0].strip()
-                if (
-                    ("isort:skip" in line or "isort: skip" in line)
-                    and "(" in commentless
-                    and ")" not in commentless
-                ):
+                if _is_skipped(line, config) and "(" in commentless and ")" not in commentless:
                     import_index = index
 
                     starting_line = line
-                    while "isort:skip" in starting_line or "isort: skip" in starting_line:
+                    while _is_skipped(starting_line, config):
                         commentless = starting_line.split("#", 1)[0]
                         if (
                             "(" in commentless

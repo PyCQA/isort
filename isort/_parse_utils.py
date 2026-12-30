@@ -184,9 +184,14 @@ class _ImportType(StrEnum):
     LAZY_STRAIGHT = "lazy_straight"
 
 
+def honors_noqa(line: str, config: Config) -> bool:
+    """Return whether 'honor_noqa' leaves this line as is because it ends in 'noqa'."""
+    return config.honor_noqa and line.lower().rstrip().endswith("noqa")
+
+
 def import_type(line: str, config: Config) -> _ImportType | None:
     """If the current line is an import line it will return its type."""
-    if config.honor_noqa and line.lower().rstrip().endswith("noqa"):
+    if honors_noqa(line, config):
         return None
     if "isort:skip" in line or "isort: skip" in line or "isort: split" in line:
         return None
