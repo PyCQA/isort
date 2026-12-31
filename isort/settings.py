@@ -897,7 +897,39 @@ def _editorconfig_tab_indent(indent_size: str, tab_width: str) -> str:
     return "\t" * (size // width) + " " * (size % width)
 
 
-def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, object]:
+def _merge_editorconfig_sections(
+    lines: Iterable[str], sections: tuple[str, ...]
+) -> dict[str, object]:
+    """Apply each matching section in declaration order, including repeated headers."""
+    parser = configparser.ConfigParser(strict=False)
+    patterns: list[str] = []
+    config_lines: list[str] = []
+    for line in lines:
+        header = parser.SECTCRE.match(line.strip())
+        if header:
+            pattern = header["header"]
+            if pattern != parser.default_section:
+                # Give each occurrence its own section so ConfigParser cannot merge repeats.
+                line = f"[{len(patterns)}]\n"
+                patterns.append(pattern)
+        if header or config_lines:
+            config_lines.append(line)
+
+    parser.read_file(config_lines)
+    settings: dict[str, object] = {}
+    for index, pattern in enumerate(patterns):
+        if pattern.startswith("*.{") and pattern.endswith("}"):
+            extensions = (ext.strip() for ext in pattern[3:-1].split(","))
+            matches = any(f"*.{{{ext}}}" in sections for ext in extensions)
+        else:
+            matches = pattern in sections
+        if matches:
+            settings.update(parser.items(str(index)))
+    return settings
+
+
+def _read_config_sections(file_path: str, sections: tuple[str, ...]) -> dict[str, object]:
+    """Merge raw settings using the section precedence of each file format."""
     settings: dict[str, object] = {}
 
     if file_path.endswith(".toml"):
@@ -908,35 +940,23 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
             for key in section.split("."):
                 config_section = config_section.get(key, {})
             settings.update(config_section)
+    elif file_path.endswith(".editorconfig"):
+        with open(file_path, encoding="utf-8") as config_file:
+            settings = _merge_editorconfig_sections(config_file, sections)
     else:
         with open(file_path, encoding="utf-8") as config_file:
-            if file_path.endswith(".editorconfig"):
-                line = "\n"
-                last_position = config_file.tell()
-                while line:
-                    line = config_file.readline()
-                    if "[" in line:
-                        config_file.seek(last_position)
-                        break
-                    last_position = config_file.tell()
-
             config_parser = configparser.ConfigParser(strict=False)
             config_parser.read_file(config_file)
         for section in sections:
-            if section.startswith("*.{") and section.endswith("}"):
-                extension = section[len("*.{") : -1]
-                for config_key in config_parser:
-                    if (
-                        config_key.startswith("*.{")
-                        and config_key.endswith("}")
-                        and extension
-                        in (text.strip() for text in config_key[len("*.{") : -1].split(","))
-                    ):
-                        settings.update(config_parser.items(config_key))
-
-            elif config_parser.has_section(section):
+            if config_parser.has_section(section):
                 settings.update(config_parser.items(section))
 
+    return settings
+
+
+def _read_config_file(file_path: str, sections: tuple[str, ...]) -> dict[str, object]:
+    """Resolve EditorConfig indentation and line length after all overrides are applied."""
+    settings = _read_config_sections(file_path, sections)
     if settings:
         settings["source"] = file_path
 
@@ -964,6 +984,12 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
                 if key in _DEFAULT_SETTINGS or key.startswith(KNOWN_PREFIX)
             }
 
+    return settings
+
+
+def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, object]:
+    settings = _read_config_file(file_path, sections)
+    if settings:
         for key, value in settings.items():
             existing_value_type = _get_str_to_type_converter(key)
             if existing_value_type is tuple:
