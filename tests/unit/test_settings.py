@@ -1,12 +1,69 @@
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from isort import code, exceptions, place_module, settings
 from isort.settings import Config
 from isort.wrap_modes import WrapModes
+
+
+@pytest.mark.parametrize("option", ["skip", "extend_skip", "skip_glob", "extend_skip_glob"])
+@pytest.mark.parametrize("input_type", ["list", "string", "iterator", "frozenset"])
+def test_derived_config_collection_skip_overrides(
+    tmp_path: Path, option: str, input_type: str
+) -> None:
+    vendor = tmp_path / "vendor"
+    vendor.mkdir()
+    ignored = vendor / "module.py"
+    ignored.touch()
+    retained = tmp_path / "retained.py"
+    retained.touch()
+    pattern = "vendor/*.py" if option.endswith("glob") else "vendor"
+    values: Any = [pattern]
+    if input_type == "string":
+        values = pattern
+    elif input_type == "iterator":
+        values = iter(values)
+    elif input_type == "frozenset":
+        values = frozenset(values)
+    overrides: dict[str, Any] = {option: values}
+    base = Config(skip=["base_skip"], directory=str(tmp_path), line_length=100)
+    derived = Config(config=base, **overrides)
+
+    assert derived.is_skipped(ignored)
+    assert not derived.is_skipped(retained)
+    assert derived.line_length == 100
+    assert base.skip == frozenset({"base_skip"})
+
+
+@pytest.mark.parametrize("input_type", ["list", "string", "iterator", "frozenset"])
+def test_derived_config_known_module_overrides(input_type: str) -> None:
+    values: Any = ["my_app", "second_app"]
+    if input_type == "string":
+        values = "my_app, second_app"
+    elif input_type == "iterator":
+        values = iter(values)
+    elif input_type == "frozenset":
+        values = frozenset(values)
+    derived = Config(config=Config(), known_first_party=values, src_paths=())
+    assert place_module("my_app", config=derived) == "FIRSTPARTY"
+    assert place_module("second_app", config=derived) == "FIRSTPARTY"
+    assert place_module("unrelated", config=derived) == "THIRDPARTY"
+
+
+def test_derived_config_does_not_retain_mutable_known_input() -> None:
+    names = ["my_app"]
+    derived = Config(config=Config(), known_first_party=names, src_paths=())
+    names.append("unrelated")
+    assert place_module("unrelated", config=derived) == "THIRDPARTY"
+
+
+def test_derived_config_keeps_force_to_top_set_ordering() -> None:
+    derived = Config(config=Config(), force_to_top={"z_module", "a_module"})
+    assert derived.force_to_top == ("a_module", "z_module")
 
 
 class TestConfig:
@@ -222,7 +279,6 @@ class TestConfig:
         assert extended_config.is_skipped(target)
         assert not extended_config.is_skipped(other)
 
-    @pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-qualified paths")
     def test_skip_path_preserves_drive(self, tmp_path: Path) -> None:
         target = tmp_path / "resources.py"
         target.touch()
@@ -294,6 +350,49 @@ class TestConfig:
         assert sorted(Config(directory=tmp_path, src_paths=["libs/*"]).src_paths) == sorted(
             (beautifulpasta, requests)
         )
+
+    @pytest.mark.parametrize("absolute", [False, True])
+    @pytest.mark.parametrize("as_path", [False, True])
+    @pytest.mark.parametrize("pattern", ["libs/*/src", "libs/**/src", "libs/missing*/src"])
+    def test_absolute_or_relative_src_globs(
+        self, tmp_path: Path, absolute: bool, as_path: bool, pattern: str
+    ) -> None:
+        first = tmp_path / "libs" / "one" / "src"
+        second = tmp_path / "libs" / "group" / "two" / "src"
+        for directory, module in ((first, "glob_first_app"), (second, "glob_second_app")):
+            (directory / module).mkdir(parents=True)
+            (directory / module / "__init__.py").touch()
+        value = str(tmp_path / pattern) if absolute else pattern
+        config = Config(directory=tmp_path, src_paths=[Path(value) if as_path else value])
+        expected = [] if "missing" in pattern else [first]
+        if "**" in pattern:
+            expected.append(second)
+        assert set(config.src_paths) == set(expected)
+        assert place_module("glob_first_app", config=config) == (
+            "FIRSTPARTY" if first in expected else "THIRDPARTY"
+        )
+        assert place_module("glob_second_app", config=config) == (
+            "FIRSTPARTY" if second in expected else "THIRDPARTY"
+        )
+
+    @pytest.mark.parametrize("as_path", [False, True])
+    def test_external_src_glob_is_deduplicated(self, tmp_path: Path, as_path: bool) -> None:
+        project = tmp_path / "project"
+        project.mkdir()
+        source = tmp_path / "external libs" / "one" / "src"
+        source.mkdir(parents=True)
+        pattern = tmp_path / "external libs" / "*" / "src"
+        value = pattern if as_path else str(pattern)
+        config = Config(directory=project, src_paths=[value, value, str(source)])
+        assert config.src_paths == (source,)
+
+    @pytest.mark.parametrize("absolute", [False, True])
+    def test_src_glob_retains_directory_only_suffix(self, tmp_path: Path, absolute: bool) -> None:
+        directory = tmp_path / "libs" / "one"
+        directory.mkdir(parents=True)
+        (tmp_path / "libs" / "file.py").touch()
+        pattern = str(tmp_path / "libs") + "/*/" if absolute else "libs/*/"
+        assert Config(directory=tmp_path, src_paths=[pattern]).src_paths == (directory,)
 
     def test_deprecated_multi_line_output(self) -> None:
         assert Config(multi_line_output=6).multi_line_output == WrapModes.VERTICAL_GRID_GROUPED  # noqa

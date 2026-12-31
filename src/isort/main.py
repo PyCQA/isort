@@ -888,7 +888,11 @@ def parse_args(argv: Sequence[str] | None = None) -> dict[str, Any]:
     argv = sys.argv[1:] if argv is None else list(argv)
 
     parser = _build_arg_parser()
-    arguments = {key: value for key, value in vars(parser.parse_args(argv)).items() if value}
+    arguments = {
+        key: value
+        for key, value in vars(parser.parse_args(argv)).items()
+        if value or (value == 0 and not isinstance(value, bool))
+    }
     if "dont_order_by_type" in arguments:
         arguments["order_by_type"] = False
         del arguments["dont_order_by_type"]
@@ -1075,7 +1079,10 @@ def main(argv: Sequence[str] | None = None, stdin: TextIOWrapper | None = None) 
         # relative to the resolved config directory.
         config_dict["src_paths"] = set(config_dict.get("src_paths", ()))
 
-    config = Config(**config_dict)
+    try:
+        config = Config(**config_dict)
+    except ISortError as error:
+        sys.exit(f"Error: {error}")
     if show_config:
         print(json.dumps(asdict(config), indent=4, separators=(",", ": "), default=_preconvert))
         return
