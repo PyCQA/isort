@@ -1,4 +1,6 @@
 import ast
+import io
+import tokenize
 from collections.abc import Callable
 from typing import Any
 
@@ -134,7 +136,19 @@ def _repr_element(value: object) -> str:
     """
     if isinstance(value, str):
         return _black_quote(value)
-    return repr(value)
+    if value is ...:
+        return "..."
+    rendered = repr(value)
+    if "Ellipsis" not in rendered:
+        return rendered
+    # Nested containers can contain both the literal and the string "Ellipsis".
+    tokens = tokenize.generate_tokens(io.StringIO(rendered).readline)
+    return tokenize.untokenize(
+        token._replace(string="...")
+        if token.type == tokenize.NAME and token.string == "Ellipsis"
+        else token
+        for token in tokens
+    )
 
 
 def _format_collection(
