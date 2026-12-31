@@ -3,7 +3,7 @@ import re
 
 from stdlibs import py38, py39, py310, py311, py312, py313, py314, py315
 
-PATH = "isort/stdlibs/py{}.py"
+PATH = "src/isort/stdlibs/py{}.py"
 VERSIONS = [
     py38,
     py39,

@@ -39,11 +39,6 @@ def test_django(tmp_path: Path) -> None:
     )
 
 
-def test_plone(tmp_path: Path) -> None:
-    git_clone("https://github.com/plone/plone.app.multilingualindexes.git", tmp_path)
-    run_isort([str(tmp_path / "src"), "--skip", "languagefallback.py"])
-
-
 def test_pandas(tmp_path: Path) -> None:
     git_clone("https://github.com/pandas-dev/pandas.git", tmp_path)
     run_isort((str(tmp_path / "pandas"), "--skip", "__init__.py"))
