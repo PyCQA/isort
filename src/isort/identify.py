@@ -61,7 +61,17 @@ def imports(
     in_quote = ""
 
     indexed_input = enumerate(input_stream)
-    for index, raw_line in indexed_input:
+    # Lines read while skipping a bare ``yield`` that turned out to be a
+    # separate statement, pushed back so the main loop processes them.
+    pending: list[tuple[int, str]] = []
+    while True:
+        if pending:
+            index, raw_line = pending.pop()
+        else:
+            try:
+                index, raw_line = next(indexed_input)
+            except StopIteration:
+                break
         (skipping_line, in_quote) = skip_line(raw_line, in_quote=in_quote)
 
         if top_only and not in_quote and raw_line.startswith(STATEMENT_DECLARATIONS):
@@ -72,6 +82,10 @@ def imports(
         stripped_line = raw_line.strip().split("#")[0]
         if stripped_line.startswith(("raise", "yield")):
             if stripped_line == "yield":
+                # Skip blank lines and further bare yields. The first real
+                # line that follows is a separate statement (it may be an
+                # import), so push it back instead of discarding it.
+                next_line = ""
                 while not stripped_line or stripped_line == "yield":
                     try:
                         index, next_line = next(indexed_input)
@@ -79,6 +93,17 @@ def imports(
                         break
 
                     stripped_line = next_line.strip().split("#")[0]
+                else:
+                    # A following ``from <expr>`` line is the yielded-from
+                    # expression split across lines, not an import; a
+                    # ``from <module> import ...`` line is a separate
+                    # statement, as is any other real line.
+                    if not (
+                        stripped_line.startswith(("from ", "from\t"))
+                        and "import" not in stripped_line.split()
+                    ):
+                        pending.append((index, next_line))
+                continue
             while stripped_line.endswith("\\"):
                 try:
                     index, next_line = next(indexed_input)
