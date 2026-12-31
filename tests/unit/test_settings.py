@@ -86,6 +86,11 @@ class TestConfig:
             known_third_party=["one"], known_thirdparty=["two"]
         ).known_third_party == frozenset({"one"})
 
+    def test_known_settings_same_precedence_when_quiet(self) -> None:
+        assert Config(
+            known_third_party=["one"], known_thirdparty=["two"], quiet=True
+        ).known_third_party == frozenset({"one"})
+
     def test_known_patterns_reuse_compiled_entries(self) -> None:
         first = Config(known_first_party=["my_package*"])
         second = Config(known_first_party=["my_package*"])
