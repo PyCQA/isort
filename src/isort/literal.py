@@ -153,6 +153,9 @@ def _format_collection(
     block. ``single_element_comma`` forces the mandatory trailing comma that a
     one-element tuple needs to stay a tuple.
     """
+    if not elements:
+        return open_bracket + close_bracket
+
     only_element_needs_comma = single_element_comma and len(elements) == 1
     inner = ", ".join(elements)
     if only_element_needs_comma:
@@ -224,6 +227,9 @@ def _set(
     preserve_trailing_comma: bool,
     line_separator: str,
 ) -> str:
+    if not value:
+        return "set()"
+
     elements = [_repr_element(item) for item in sorted(value)]
     return _format_collection(
         elements, "{", "}", config, prefix_length, preserve_trailing_comma, line_separator

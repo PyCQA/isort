@@ -3358,6 +3358,58 @@ def test_float_to_top_keeps_indented_semicolon_imports_in_place() -> None:
     )
 
 
+def test_add_imports_is_idempotent_with_isort_off_issue_2799() -> None:
+    """``add_imports`` must not be injected into a ``# isort: off`` region.
+
+    Lines inside the region are never parsed as imports, so an import written there is not
+    recognised as already present, and was added again on every run.
+    """
+    disabled = "# isort: off\nimport b\nimport a\n# isort: on\n"
+    first_pass = isort.code(disabled, add_imports=["import foo"])
+    assert first_pass.count("import foo") == 1
+    assert disabled in first_pass  # the disabled region is left untouched
+    assert isort.code(first_pass, add_imports=["import foo"]) == first_pass
+    assert isort.check_code(first_pass, add_imports=["import foo"])
+
+    # The region does not have to open the file.
+    with_leading_import = "import os\n\n# isort: off\nimport b\nimport a\n# isort: on\n"
+    first_pass = isort.code(with_leading_import, add_imports=["import foo"])
+    assert first_pass.count("import foo") == 1
+    assert "# isort: off\nimport b\nimport a\n# isort: on\n" in first_pass
+    assert isort.code(first_pass, add_imports=["import foo"]) == first_pass
+
+
+def test_add_imports_after_isort_on_near_top_of_file_issue_2799() -> None:
+    """``# isort: on`` within the first lines must still switch isort back on.
+
+    There it is also read as part of the top-of-file comment, which used to skip the check that
+    ends the disabled region, so isort stayed off (and dropped ``add_imports``) for the whole file.
+    """
+    assert isort.code("# isort: off\nimport b\n# isort: on\nimport d\nimport c\n") == (
+        "# isort: off\nimport b\n# isort: on\nimport c\nimport d\n"
+    )
+    assert isort.code("# isort: off\n# isort: on\nimport d\nimport c\n") == (
+        "# isort: off\n# isort: on\nimport c\nimport d\n"
+    )
+
+    for source in (
+        "# isort: off\nimport b\n# isort: on\nimport c\n",
+        "# isort: off\nimport b\n# isort: on\nx = 1\n",
+        "# isort: off\nimport b\n# isort: on\n\nimport c\n",
+        '"""doc"""\n# isort: off\nimport b\n# isort: on\nimport c\n',
+    ):
+        first_pass = isort.code(source, add_imports=["import foo"])
+        assert first_pass.count("import foo") == 1, source
+        assert "# isort: off\nimport b\n# isort: on\n" in first_pass, source
+        assert isort.code(first_pass, add_imports=["import foo"]) == first_pass, source
+
+
+def test_add_imports_is_not_added_to_a_file_that_stays_off_issue_2799() -> None:
+    """A file whose ``# isort: off`` region is never switched back on is left entirely alone."""
+    source = "# isort: off\nimport b\nimport a\n"
+    assert isort.code(source, add_imports=["import foo"]) == source
+
+
 def test_lines_before_imports_keeps_import_after_indented_block() -> None:
     """A top-level import that follows an indented import block must not be dropped
     when ``lines_before_imports`` is set.
@@ -3464,6 +3516,36 @@ def test_isort_assignments_in_an_indented_block_keeps_its_indentation() -> None:
     """The sorted assignments were indented a second time, which broke the code."""
     test_input = "class C:\n    # isort: assignments\n    b = 1\n    a = 2\n"
     assert isort.code(test_input) == "class C:\n    # isort: assignments\n    a = 2\n    b = 1\n"
+
+
+def test_sorting_an_empty_set_preserves_its_type() -> None:
+    code = "# isort: set\nvalues = set()\n"
+    assert isort.code(code) == code
+
+
+@pytest.mark.parametrize("include_trailing_comma", [False, True])
+@pytest.mark.parametrize(
+    ("sort_type", "literal"),
+    [
+        ("list", "[]"),
+        ("unique-list", "[]"),
+        ("tuple", "()"),
+        ("unique-tuple", "()"),
+        ("dict", "{}"),
+        ("set", "set()"),
+    ],
+)
+def test_empty_collections_do_not_wrap(
+    sort_type: str, literal: str, include_trailing_comma: bool
+) -> None:
+    code = f"# isort: {sort_type}\nvalues = {literal}\n"
+    assert isort.code(code, line_length=10, include_trailing_comma=include_trailing_comma) == code
+
+
+def test_empty_reexports_do_not_get_a_lone_comma() -> None:
+    code = "__all__ = []\n"
+    result = isort.code(code, sort_reexports=True, line_length=10, include_trailing_comma=True)
+    assert result == code
 
 
 def test_a_bare_hash_survives_a_wrapped_import_line() -> None:
