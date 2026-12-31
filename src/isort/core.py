@@ -381,11 +381,14 @@ def process(
                     import_statement = line
                     stripped_line = line.strip().split("#")[0]
                     in_import = True
+                    awaiting_statement = False
                     parenthesis_open = False
                     while True:
                         # A backslash can continue a line inside an open import. See #2919.
-                        if ";" in stripped_line:
+                        if ";" in stripped_line or awaiting_statement:
                             suffix = stripped_line.rpartition(";")[2].lstrip()
+                            # A bare continuation leaves the statement type unknown.
+                            awaiting_statement = suffix == "\\"
                             in_import = suffix.startswith(IMPORT_START_IDENTIFIERS)
                             parenthesis_open = in_import and "(" in suffix and ")" not in suffix
                         elif in_import:

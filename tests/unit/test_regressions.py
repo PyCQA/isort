@@ -3728,6 +3728,16 @@ def test_backslash_then_parenthesized_import_followed_by_semicolon_issue_2679() 
         ),
         # Those of an import after a semicolon are.
         ("import a; from b import (\n    d,\n    c)\n", "import a\nfrom b import c, d\n"),
+        # So are those of an import on a line continued right after the semicolon.
+        (
+            "import a; \\\nfrom b import (\n    d,\n    c)\n",
+            "import a; \\\nfrom b import c, d\n",
+        ),
+        (
+            "import a; \\\n\\\nfrom b import (\n    d,\n    c)\n",
+            "import a; \\\n\\\nfrom b import c, d\n",
+        ),
+        ('import a; \\\n    x = "("\n', 'import a; \\\n    x = "("\n'),
     ],
 )
 def test_backslash_inside_parenthesized_import_issue_2919(source: str, expected: str) -> None:
