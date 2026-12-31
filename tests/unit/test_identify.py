@@ -287,6 +287,19 @@ def test_indented() -> None:
     assert imports_in_code("\timport os")[0].indented
 
 
+def test_indented_semicolon_imports() -> None:
+    """Imports that share an indented line are reported one by one, as at module level."""
+    assert [str(i) for i in imports_in_code("def f():\n    import sys; import abc\n")] == [
+        ":2 indented import sys",
+        ":2 indented import abc",
+    ]
+    assert [str(i) for i in imports_in_code("if True:\n\tfrom a import b;import c\n")] == [
+        ":2 indented from a import b",
+        ":2 indented import c",
+    ]
+    assert not imports_in_code("def f():\n    import os; import sys  # isort: skip\n")
+
+
 def test_lazy_imports_identify_underlying_statement() -> None:
     """PEP 810 lazy imports are identified as the import statement after the ``lazy`` prefix."""
     lazy_from = imports_in_code("lazy from x import y\n")

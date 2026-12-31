@@ -89,7 +89,7 @@ def imports(
             continue  # pragma: no cover
 
         statements = [
-            statement.strip() for statement in split_semicolon_statements(raw_line, config)
+            statement.strip() for statement in split_semicolon_statements(raw_line.lstrip(), config)
         ]
 
         for statement in statements:

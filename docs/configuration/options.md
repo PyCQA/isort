@@ -1264,6 +1264,11 @@ Tells isort to honor noqa comments to enforce skipping those comments.
 
 Add an explicitly defined source path (modules within src paths have their imports automatically categorized as first_party). Glob expansion (`*` and `**`) is supported for this option.
 
+Glob patterns may be relative to the configuration directory or absolute. For
+example, `/workspace/libs/*/src` expands source directories outside the project
+containing the configuration. Absolute patterns expand from their filesystem
+root; a trailing separator restricts matches to directories.
+
 **Type:** List of Strings  
 **Default:** `()`  
 **Config default:** `[]`  
@@ -1687,26 +1692,7 @@ Specify sorting function. Can be built in (natural[default] = force numbers to b
 
 - --sort-order
 
-## Show Version
-
-Displays the currently installed version of isort.
-
-**Type:** Bool  
-**Default:** `False`  
-**Config default:** `false`  
-**Python & Config File Name:** **Not Supported**  
-**CLI Flags:**
-
-- -V
-- --version
-
-**Examples:**
-
-### Example cli usage
-
-`isort --version`
-
-## Version Number
+## Version
 
 Returns just the current version number without the logo
 
@@ -1716,8 +1702,7 @@ Returns just the current version number without the logo
 **Python & Config File Name:** **Not Supported**  
 **CLI Flags:**
 
-- --vn
-- --version-number
+- --version
 
 ## Write To Stdout
 
@@ -1935,16 +1920,3 @@ Tells isort to format the given files according to an extensions formatting rule
 **CLI Flags:**
 
 - --ext-format
-
-## Deprecated Flags
-
-==SUPPRESS==
-
-**Type:** String  
-**Default:** `None`  
-**Config default:** ` `  
-**Python & Config File Name:** **Not Supported**  
-**CLI Flags:**
-
-- -k
-- --keep-direct-and-as

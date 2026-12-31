@@ -35,9 +35,7 @@ include = [
 ]
 requires-python = ">=3.11.0"
 
-dependencies = [
-    "mypy-extensions>=1.1.0",
-]
+dependencies = []
 
 [project.urls]
 Homepage = "https://isort.readthedocs.io/"
@@ -120,7 +118,7 @@ dev = [
     "hypothesis>=6.140.3",
     "hypothesmith>=0.3.3",
     "libcst>=1.9.0",
-    "mypy>=2.3.1",
+    "mypy>=2.5.0",
     "pep8-naming>=0.15.1",
     "pytest>=8.4.2",
     "pytest-benchmark>=5.1.0",

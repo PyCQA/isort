@@ -138,3 +138,53 @@ def test_force_sort_within_sections_applies_to_lazy() -> None:
         "lazy from ast import parse\nlazy import zlib\n",
         force_sort_within_sections=True,
     )
+
+
+def test_lazy_import_keeps_its_own_comments() -> None:
+    """Comments stay on their statement when a module is imported both eagerly and lazily."""
+    isort_test("import json  # eager\n# only used in dump()\nlazy import json  # lazy\n")
+    isort_test(
+        "# needed at import time\n"
+        "from os import path  # eager\n"
+        "# only used in main()\n"
+        "lazy from os import getcwd, sep  # type: ignore[attr-defined]\n"
+    )
+    isort_test(
+        "from os import path as p  # eager\nlazy from os import sep as s  # lazy\n",
+        combine_as_imports=True,
+    )
+
+
+def test_lazy_import_keeps_its_own_aliases() -> None:
+    """Aliases of a lazy import are not added to an eager import of the same module."""
+    isort_test("import numpy\nlazy import numpy as np\n")
+    isort_test("from matplotlib import pyplot\nlazy from matplotlib import pyplot as plt\n")
+
+
+def test_lazy_from_import_keeps_its_own_trailing_comma() -> None:
+    """A magic trailing comma only applies to the from import it was written in."""
+    isort_test(
+        "from os import path\nlazy from os import (\n    getcwd,\n    sep,\n)\n", profile="black"
+    )
+    isort_test(
+        "from os import (\n    getcwd,\n    sep,\n)\nlazy from os import path\n", profile="black"
+    )
+
+
+def test_force_sort_within_sections_sorts_lazy_by_module_name() -> None:
+    """force_sort_within_sections orders lazy imports by module name like eager imports.
+
+    The ``ast``/``zlib`` pair in the test above sorts identically both by module
+    name and with all ``from`` imports first, so it cannot detect the
+    mis-ordering; a straight import that sorts before a ``from`` import can.
+    """
+    isort_test(
+        "lazy import aa\nlazy from zz import x\n",
+        "lazy import aa\nlazy from zz import x\n",
+        force_sort_within_sections=True,
+    )
+    isort_test(
+        "lazy import z\nlazy from m import a\nlazy import a.b\nlazy from n import q as r\n",
+        "lazy import a.b\nlazy from m import a\nlazy from n import q as r\nlazy import z\n",
+        force_sort_within_sections=True,
+    )

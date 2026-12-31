@@ -666,6 +666,26 @@ def test_length_sort_section() -> None:
     )
 
 
+def test_length_sort_native_order_issue_2698() -> None:
+    """Length sorting must stay in length order when the native sort order is used."""
+    test_input = "import i\nimport hhhhhhhh\nimport bbbbbbbbbb\n"
+    assert isort.code(test_input, length_sort=True, sort_order="native") == (
+        "import i\nimport hhhhhhhh\nimport bbbbbbbbbb\n"
+    )
+    assert isort.code(test_input, length_sort=True, sort_order="native", reverse_sort=True) == (
+        "import bbbbbbbbbb\nimport hhhhhhhh\nimport i\n"
+    )
+    assert isort.code(
+        test_input, length_sort=True, sort_order="native", force_sort_within_sections=True
+    ) == ("import i\nimport hhhhhhhh\nimport bbbbbbbbbb\n")
+    assert isort.code(test_input, length_sort_straight=True, sort_order="native") == (
+        "import i\nimport hhhhhhhh\nimport bbbbbbbbbb\n"
+    )
+    assert isort.code(
+        "from z import bbbbbbbbbb, i, bb\n", length_sort=True, sort_order="native"
+    ) == ("from z import i, bb, bbbbbbbbbb\n")
+
+
 def test_convert_hanging() -> None:
     """Ensure that isort will convert hanging indents to correct indent
     method."""
@@ -3213,8 +3233,15 @@ def test_plone_style() -> None:
         "import unittest\n"
         "import Zope\n"
     )
-    options = {"force_single_line": True, "force_alphabetical_sort": True}  # type: dict[str, Any]
-    assert isort.code(test_input, **options) == test_input
+    assert (
+        isort.code(
+            test_input,
+            force_single_line=True,
+            force_alphabetical_sort=True,
+            lines_between_types=1,
+        )
+        == test_input
+    )
 
 
 def test_third_party_case_sensitive() -> None:
@@ -6116,3 +6143,38 @@ def test_builtin_modules() -> None:
         "from python_none_objects import NoneIterable\n"
     )
     assert isort.code(test_input) == test_output
+
+
+def test_force_alphabetical_sort_with_lines_between_types_issue_1972() -> None:
+    test_input = """
+import one
+import two
+from three import four
+from five import six
+
+HELLO = 'world'
+"""
+    expected_default = """
+from five import six
+from three import four
+import one
+import two
+
+HELLO = 'world'
+"""
+    assert isort.code(test_input, force_alphabetical_sort=True) == expected_default
+
+    # Explicitly setting lines_between_types with force_alphabetical_sort=True adds empty lines
+    expected_two = """
+from five import six
+from three import four
+
+
+import one
+import two
+
+HELLO = 'world'
+"""
+    assert (
+        isort.code(test_input, force_alphabetical_sort=True, lines_between_types=2) == expected_two
+    )
