@@ -174,7 +174,6 @@ lint.select = [
     "W",
 ]
 lint.ignore = [
-    "PERF203",
     "PT030", # Too much work to turn on for now
     "RUF100",
 ]
