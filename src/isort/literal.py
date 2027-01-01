@@ -50,7 +50,7 @@ def assignment(code: str, sort_type: str, extension: str, config: Config = DEFAU
         parsed = ast.parse(literal, mode="eval")
         value = ast.literal_eval(parsed.body)
     except Exception as error:
-        raise LiteralParsingFailure(code, error)
+        raise LiteralParsingFailure(code, error) from error
 
     # Preserve anything that followed the literal (e.g. a trailing comment like
     # ``__all__ = ["b", "a"]  # exports``). The value node's end position marks
