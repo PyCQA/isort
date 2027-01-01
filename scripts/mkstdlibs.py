@@ -13,6 +13,8 @@ VERSIONS = [
     py313,
     py314,
     py315,
+    # TODO: Add support for 3.16, see https://github.com/omnilib/stdlibs/issues/199
+    # py316,
 ]
 
 DOCSTRING = """
