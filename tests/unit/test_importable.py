@@ -42,6 +42,7 @@ def test_importable(monkeypatch: pytest.MonkeyPatch) -> None:
     import isort.stdlibs.py313
     import isort.stdlibs.py314
     import isort.stdlibs.py315
+    import isort.stdlibs.py316
     import isort.utils
     import isort.wrap
     import isort.wrap_modes

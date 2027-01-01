@@ -1,5 +1,20 @@
 from . import all as _all
-from . import py2, py3, py27, py36, py37, py38, py39, py310, py311, py312, py313, py314, py315
+from . import (
+    py2,
+    py3,
+    py27,
+    py36,
+    py37,
+    py38,
+    py39,
+    py310,
+    py311,
+    py312,
+    py313,
+    py314,
+    py315,
+    py316,
+)
 
 __all__ = (
     "_all",
@@ -16,4 +31,5 @@ __all__ = (
     "py313",
     "py314",
     "py315",
+    "py316",
 )

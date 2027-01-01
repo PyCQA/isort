@@ -1,4 +1,4 @@
-from . import py36, py37, py38, py39, py310, py311, py312, py313, py314, py315
+from . import py36, py37, py38, py39, py310, py311, py312, py313, py314, py315, py316
 
 stdlib = (
     py36.stdlib
@@ -11,4 +11,5 @@ stdlib = (
     | py313.stdlib
     | py314.stdlib
     | py315.stdlib
+    | py316.stdlib
 )
