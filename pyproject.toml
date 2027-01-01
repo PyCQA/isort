@@ -175,7 +175,6 @@ lint.select = [
 ]
 lint.ignore = [
     "PT030", # Too much work to turn on for now
-    "RUF100",
 ]
 lint.mccabe.max-complexity = 91  # Default is 10
 format.exclude = [ "README.md", "docs/configuration/multi_line_output_modes.md"]

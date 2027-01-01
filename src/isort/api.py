@@ -39,8 +39,8 @@ from .exceptions import (
 )
 from .format import ask_whether_to_apply_changes_to_file, create_terminal_printer, show_unified_diff
 from .io import File
-from .place import module as place_module  # noqa: F401
-from .place import module_with_reason as place_module_with_reason  # noqa: F401
+from .place import module as place_module
+from .place import module_with_reason as place_module_with_reason
 from .settings import CYTHON_EXTENSIONS, DEFAULT_CONFIG, Config
 
 
