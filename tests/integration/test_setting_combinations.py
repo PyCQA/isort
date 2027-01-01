@@ -4,6 +4,7 @@ import hypothesis
 from hypothesis import strategies as st
 
 import isort
+import isort.profiles
 
 
 def _as_config(kw: dict[str, Any]) -> isort.Config:
@@ -56,7 +57,7 @@ def configs() -> st.SearchStrategy:
         "indent": st.integers(0, 20).map(lambda n: n * " "),
         "default_section": st.sampled_from(sorted(isort.settings.KNOWN_SECTION_MAPPING)),
         "force_grid_wrap": st.integers(0, 20),
-        "profile": st.sampled_from(sorted(isort.settings.profiles)),
+        "profile": st.sampled_from(sorted(isort.profiles.profiles)),
         "sort_order": st.sampled_from(sorted(("native", "natural", "natural_plus"))),
         "py_version": st.sampled_from(("auto", *isort.settings.VALID_PY_TARGETS)),
     }
