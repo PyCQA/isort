@@ -82,13 +82,13 @@ def test_force_sort_within_sections_uses_logical_import_lines_issue_1985() -> No
     source = """from package import aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa88
 from package import bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb89
 from package import cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc88
-"""
+"""  # noqa: E501
     expected = """from package import aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa88
 from package import (
     bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb89,
 )
 from package import cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc88
-"""
+"""  # noqa: E501
     assert (
         isort.code(source, profile="black", force_single_line=True, force_sort_within_sections=True)
         == expected
@@ -98,7 +98,7 @@ from package import cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 from package import (  # noqa
     zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz89,
 )
-"""
+"""  # noqa: E501
     assert (
         isort.code(source, profile="black", force_single_line=True, force_sort_within_sections=True)
         == source
@@ -483,8 +483,8 @@ import quux
 
 
 def test_comments_should_cause_wrapping_on_long_lines_black_mode_issue_1219() -> None:
-    """Tests to ensure if isort encounters a single import line which is made too long with a comment
-    it is wrapped when using black profile.
+    """Tests to ensure if isort encounters a single import line which is made too long with a
+    comment it is wrapped when using black profile.
     See: https://github.com/pycqa/isort/issues/1219
     """
     assert isort.check_code(
@@ -638,7 +638,7 @@ def test_combine_as_force_single_line_keeps_aliased_import_comments_issue_2094()
 from other_module import other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
 from some_module import the_function as some_function  # type: ignore
 from some_other_module import another_function as yet_another_function  # type: ignore [import]  # pylint: disable=no-name-in-module
-"""
+"""  # noqa: E501
     expected_output = """
 from other_module import \\
     other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
@@ -832,7 +832,7 @@ def test_isort_doesnt_misplace_comments_issue_1431() -> None:
 from com.my_lovely_company.my_lovely_team.my_lovely_project.my_lovely_component import (
     MyLovelyCompanyTeamProjectComponent as component,  # DRY
 )
-"""
+"""  # noqa: E501
     assert isort.code(input_text, profile="black") == input_text
 
 
@@ -3145,7 +3145,10 @@ def test_hanging_indent_with_parentheses_keeps_syntax_out_of_trailing_comments()
         for line_length in (40, 79, 88):
             for source in (
                 "from a import b, c  # trailing\nfrom a import d\n",
-                "from mypkg.submodule import alpha, beta, gamma, delta, epsilon, zeta  # noqa: F401\n",
+                (
+                    "from mypkg.submodule import alpha, beta, gamma, delta, epsilon, "
+                    "zeta  # noqa: F401\n"
+                ),
                 "from mypkg.sub import alpha, beta, gamma, delta, epsilon  # type: ignore\n",
             ):
                 for trailing_comma in (False, True):
