@@ -143,8 +143,6 @@ max-line-length = 100
 extend-ignore = [ "E203", "B042" ]
 per-file-ignores = [
     "tests/unit/example_crlf_file.py:F401",
-    "tests/unit/profiles/test_black.py:E501",
-    "tests/unit/test_regressions.py:E501",
 ]
 
 [tool.mypy]
@@ -176,7 +174,6 @@ lint.select = [
     "W",
 ]
 lint.ignore = [
-    "E501",
     "PERF203",
     "PT030", # Too much work to turn on for now
     "RUF100",

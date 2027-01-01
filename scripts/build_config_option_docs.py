@@ -31,7 +31,7 @@ how you want your imports sorted, organized, and formatted.
 
 Too busy to build your perfect isort configuration? For curated common configurations, see isort's [built-in
 profiles](https://isort.readthedocs.io/en/latest/configuration/profiles.html).
-"""
+"""  # noqa: E501
 parser = _build_arg_parser()
 
 
@@ -110,34 +110,70 @@ description_mapping = {
     "length_sort_sections": "Sort the given sections by length",
     "forced_separate": "Force certain sub modules to show separately",
     "sections": "What sections isort should display imports for and in what order",
-    "known_other": "known_OTHER is how imports of custom sections are defined. "
-    "OTHER is a placeholder for the custom section name.",
-    "comment_prefix": "Allows customizing how isort prefixes comments that it adds or modifies on import lines"
-    "Generally `  #` (two spaces before a pound symbol) is use, though one space is also common.",
-    "lines_before_imports": "The number of blank lines to place before imports. -1 for automatic determination",
-    "lines_after_imports": "The number of blank lines to place after imports. -1 for automatic determination",
+    "known_other": (
+        "known_OTHER is how imports of custom sections are defined. "
+        "OTHER is a placeholder for the custom section name."
+    ),
+    "comment_prefix": (
+        "Allows customizing how isort prefixes comments that it adds or modifies on import lines. "
+        "Generally `  #` (two spaces before a pound symbol) is use, though one space is also "
+        "common."
+    ),
+    "lines_before_imports": (
+        "The number of blank lines to place before imports. -1 for automatic determination"
+    ),
+    "lines_after_imports": (
+        "The number of blank lines to place after imports. -1 for automatic determination"
+    ),
     "lines_between_sections": "The number of lines to place between sections",
     "lines_between_types": "The number of lines to place between direct and from imports",
     "lexicographical": "Lexicographical order is strictly alphabetical order. "
     "For example by default isort will sort `1, 10, 2` into `1, 2, 10` - but with "
     "lexicographical sorting enabled it will remain `1, 10, 2`.",
     "ignore_comments": "If enabled, isort will strip comments that exist within import lines.",
-    "constants": "An override list of tokens to always recognize as a CONSTANT for order_by_type regardless of casing.",
-    "classes": "An override list of tokens to always recognize as a Class for order_by_type regardless of casing.",
-    "variables": "An override list of tokens to always recognize as a var for order_by_type regardless of casing.",
-    "auto_identify_namespace_packages": "Automatically determine local namespace packages, generally by lack of any src files before a src containing directory.",
+    "constants": (
+        "An override list of tokens to always recognize as a CONSTANT for order_by_type regardless "
+        "of casing."
+    ),
+    "classes": (
+        "An override list of tokens to always recognize as a Class for order_by_type regardless of "
+        "casing."
+    ),
+    "variables": (
+        "An override list of tokens to always recognize as a var for order_by_type regardless of "
+        "casing."
+    ),
+    "auto_identify_namespace_packages": (
+        "Automatically determine local namespace packages, generally by lack of any src files "
+        "before a src containing directory."
+    ),
     "namespace_packages": "Manually specify one or more namespace packages.",
     "follow_links": (
         "If `True`, isort follows symbolic links during path discovery. Within a Git repository, "
         "links are followed only when their targets remain inside that repository. Outside Git "
         "repositories, symlinks are always followed."
     ),
-    "formatting_function": "The fully qualified Python path of a function to apply to format code sorted by isort.",
-    "group_by_package": "If `True` isort will automatically create section groups by the top-level package they come from.",
-    "indented_import_headings": "If `True` isort will apply import headings to indented imports the same way it does unindented ones.",
-    "import_headings": "A mapping of import sections to import heading comments that should show above them.",
-    "import_footers": "A mapping of import sections to import footer comments that should show below them.",
-    "force_to_top": "Force specific imports to the top of their appropriate section. The order of specified modules is preserved at the top of the section.",
+    "formatting_function": (
+        "The fully qualified Python path of a function to apply to format code sorted by isort."
+    ),
+    "group_by_package": (
+        "If `True` isort will automatically create section groups by the top-level package they "
+        "come from."
+    ),
+    "indented_import_headings": (
+        "If `True` isort will apply import headings to indented imports the same way it does "
+        "unindented ones."
+    ),
+    "import_headings": (
+        "A mapping of import sections to import heading comments that should show above them."
+    ),
+    "import_footers": (
+        "A mapping of import sections to import footer comments that should show below them."
+    ),
+    "force_to_top": (
+        "Force specific imports to the top of their appropriate section. The order of specified "
+        "modules is preserved at the top of the section."
+    ),
 }
 
 example_mapping: dict[str, Example]
