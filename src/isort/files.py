@@ -72,6 +72,9 @@ def _prune_directories(
             dirnames.remove(dirname)
             continue
 
+        if full_path.is_symlink() and not config.follow_links:
+            continue
+
         try:
             resolved_path = full_path.resolve()
         except (OSError, RuntimeError):
