@@ -1017,6 +1017,24 @@ import y
 
 
 @pytest.mark.parametrize("float_to_top", [False, True])
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from pkg.mod import (\n    _private,\n)  # isort: skip\n",
+        "from pkg import (\n    z,  # isort:skip\n    a,\n)\n",
+        "import z, \\\n    a  # isort: skip\n",
+    ],
+)
+def test_skip_on_continuation_preserves_whole_import_issue_2678(
+    statement: str, float_to_top: bool
+) -> None:
+    source = "import beta\n" + statement
+    result = isort.code(source, float_to_top=float_to_top)
+    assert result == "import beta\n\n" + statement
+    assert isort.code(result, float_to_top=float_to_top) == result
+
+
+@pytest.mark.parametrize("float_to_top", [False, True])
 @pytest.mark.parametrize("line_ending", ["\n", "\r\n"])
 @pytest.mark.parametrize("surrounding_imports", [False, True])
 def test_closing_split_preserves_import_issue_2680(

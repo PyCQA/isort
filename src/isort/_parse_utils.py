@@ -184,11 +184,16 @@ class _ImportType(StrEnum):
     LAZY_STRAIGHT = "lazy_straight"
 
 
+def has_skip_or_split_comment(line: str) -> bool:
+    """Recognize directives that keep the import out of the sorted block."""
+    return "isort:skip" in line or "isort: skip" in line or "isort: split" in line
+
+
 def import_type(line: str, config: Config) -> _ImportType | None:
     """If the current line is an import line it will return its type."""
     if config.honor_noqa and line.lower().rstrip().endswith("noqa"):
         return None
-    if "isort:skip" in line or "isort: skip" in line or "isort: split" in line:
+    if has_skip_or_split_comment(line):
         return None
     if line.startswith(("import ", "cimport ")):
         return _ImportType.STRAIGHT
