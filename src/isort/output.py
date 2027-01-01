@@ -648,9 +648,9 @@ def _with_from_imports_for_module(
     }
     if config.combine_as_imports and not ("*" in from_imports and config.combine_star):
         if not config.no_inline_sort:
-            for as_import in as_imports:
+            for as_import, value in as_imports.items():
                 if not config.only_sections:
-                    as_imports[as_import] = sorting.sort(config, as_imports[as_import])
+                    as_imports[as_import] = sorting.sort(config, value)
         for from_import in copy.copy(from_imports):
             if from_import in as_imports:
                 idx = from_imports.index(from_import)
