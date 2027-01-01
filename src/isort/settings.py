@@ -1008,7 +1008,7 @@ def _as_bool(value: object) -> bool:
     try:
         return _STR_BOOLEAN_MAPPING[str(value).lower()]
     except KeyError:
-        raise ValueError(f"invalid truth value {value}")
+        raise ValueError(f"invalid truth value {value}") from None
 
 
 def entry_points(group: str) -> "EntryPoints":
