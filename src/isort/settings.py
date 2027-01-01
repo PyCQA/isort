@@ -919,7 +919,7 @@ def _get_config_data(file_path: str, sections: tuple[str, ...]) -> dict[str, obj
                 config_section = config_section.get(key, {})
             settings.update(config_section)
     else:
-        with open(file_path, encoding="utf-8") as config_file:
+        with open(file_path, encoding="utf-8-sig") as config_file:
             if file_path.endswith(".editorconfig"):
                 line = "\n"
                 last_position = config_file.tell()

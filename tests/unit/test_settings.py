@@ -761,3 +761,13 @@ def test_section_comments_respect_comment_prefix() -> None:
     )
     assert prefixed.section_comments == ("## Standard Library",)
     assert prefixed.section_comments_end == ("## Standard Library End",)
+
+
+@pytest.mark.parametrize(
+    "filename, section",
+    [(".isort.cfg", "settings"), (".editorconfig", "*.py"), ("setup.cfg", "isort")],
+)
+def test_config_file_with_byte_order_mark(tmp_path: Path, filename: str, section: str) -> None:
+    (tmp_path / filename).write_text(f"[{section}]\nforce_single_line=true\n", encoding="utf-8-sig")
+
+    assert Config(settings_path=tmp_path).force_single_line
