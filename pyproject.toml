@@ -114,7 +114,6 @@ dev = [
     "flake8>=7.3.0",
     "flake8-bugbear>=24.12.12",
     "flake8-pyproject>=1.2.3",
-    "hatch>=1.14.0",
     "hypothesis>=6.140.3",
     "hypothesmith>=0.3.3",
     "libcst>=1.9.0",
