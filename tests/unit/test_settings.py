@@ -395,7 +395,7 @@ class TestConfig:
         assert Config(directory=tmp_path, src_paths=[pattern]).src_paths == (directory,)
 
     def test_deprecated_multi_line_output(self) -> None:
-        assert Config(multi_line_output=6).multi_line_output == WrapModes.VERTICAL_GRID_GROUPED  # noqa
+        assert Config(multi_line_output=6).multi_line_output == WrapModes.VERTICAL_GRID_GROUPED
 
 
 def test_as_list() -> None:

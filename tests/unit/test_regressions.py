@@ -2924,7 +2924,7 @@ def test_noqa_added_to_long_as_import_with_opening_line_comment_issue_2093() -> 
         "  # type: ignore\n"
     )
 
-    # NOQA mode: the opening-line comment comes first, # NOQA is appended after it.
+    # Test NOQA mode: the opening-line comment comes first, the NOQA marker is appended after it.
     first_pass = isort.code(to_sort, multi_line_output=7, use_parentheses=True, line_length=40)
     assert first_pass == (
         "from my_package.my_module import super_long_file_name as super_long_alias"
@@ -2938,7 +2938,7 @@ def test_noqa_added_to_long_as_import_with_opening_line_comment_issue_2093() -> 
         "    super_long_file_name as super_long_alias)\n"
     )
 
-    # With ignore_comments the opening-line comment is stripped, leaving # NOQA.
+    # With ignore_comments the opening-line comment is stripped, leaving the NOQA marker.
     ignored_pass = isort.code(
         to_sort,
         multi_line_output=7,
