@@ -803,8 +803,11 @@ def _with_from_imports_for_module(
             if comment is not None:
                 comments.append(comment)
 
+            # An earlier run may have joined a pragma comment to the end of another comment.
             pragma_comments = {
-                c for c in comments if c.lower().startswith(("noqa", "type: ignore"))
+                c
+                for c in comments
+                if any(part.startswith(("noqa", "type: ignore")) for part in c.lower().split("; "))
             }
             has_explanatory_comments = any(
                 c and not c.lower().startswith(("noqa", "type: ignore")) for c in comments
@@ -825,7 +828,7 @@ def _with_from_imports_for_module(
                             deferred = True
                             continue
                         break
-                    if not grouped_is_pragma and (pragma_comments or deferred):
+                    if not grouped_is_pragma and (pragma_comments - {grouped_comment} or deferred):
                         break
 
                 include_grouped_import = grouped_plain_import in as_imports and not (
