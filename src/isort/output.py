@@ -373,7 +373,7 @@ def _build_as_imports(
         if (
             opening_line_comments
             and config.use_parentheses
-            # NOQA mode appends a marker to lines that are too long, in front of other comments.
+            # The NOQA mode appends a marker to lines that are too long, in front of other comments.
             # Without skipping here this creates an infinite loop of adding markers before existing
             # comments, which can include the marker from a previous run.
             and config.multi_line_output is not wrap_modes.WrapModes.NOQA
@@ -648,9 +648,9 @@ def _with_from_imports_for_module(
     }
     if config.combine_as_imports and not ("*" in from_imports and config.combine_star):
         if not config.no_inline_sort:
-            for as_import in as_imports:
+            for as_import, value in as_imports.items():
                 if not config.only_sections:
-                    as_imports[as_import] = sorting.sort(config, as_imports[as_import])
+                    as_imports[as_import] = sorting.sort(config, value)
         for from_import in copy.copy(from_imports):
             if from_import in as_imports:
                 idx = from_imports.index(from_import)

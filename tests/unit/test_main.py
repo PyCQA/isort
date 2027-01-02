@@ -13,7 +13,6 @@ from hypothesis import strategies as st
 
 from isort import main
 from isort._version import _VERSION_STRING, _IS_COMPILED
-from isort.exceptions import InvalidSettingsPath
 from isort.settings import DEFAULT_CONFIG, Config
 from isort.wrap_modes import WrapModes
 from .utils import as_stream
@@ -100,15 +99,27 @@ def test_filter_files_keeps_directory_arguments(tmp_path: Path, extension: str) 
 def test_sort_imports(tmp_path: Path) -> None:
     tmp_file = tmp_path / "file.py"
     tmp_file.write_text("import os, sys\n")
-    assert main.sort_imports(str(tmp_file), DEFAULT_CONFIG, check=True).incorrectly_sorted  # type: ignore # noqa
+    assert main.sort_imports(  # type: ignore[union-attr]
+        str(tmp_file),
+        DEFAULT_CONFIG,
+        check=True,
+    ).incorrectly_sorted
     main.sort_imports(str(tmp_file), DEFAULT_CONFIG)
-    assert not main.sort_imports(str(tmp_file), DEFAULT_CONFIG, check=True).incorrectly_sorted  # type: ignore # noqa
+    assert not main.sort_imports(  # type: ignore[union-attr]
+        str(tmp_file),
+        DEFAULT_CONFIG,
+        check=True,
+    ).incorrectly_sorted
 
     skip_config = Config(skip=["file.py"])
-    assert main.sort_imports(  # type: ignore
+    assert main.sort_imports(  # type: ignore[union-attr]
         str(tmp_file), config=skip_config, check=True, disregard_skip=False
     ).skipped
-    assert main.sort_imports(str(tmp_file), config=skip_config, disregard_skip=False).skipped  # type: ignore # noqa
+    assert main.sort_imports(  # type: ignore[union-attr]
+        str(tmp_file),
+        config=skip_config,
+        disregard_skip=False,
+    ).skipped
 
 
 @pytest.mark.skipif(reason="Can't use these mocks in mypyc-compiled code.", condition=_IS_COMPILED)
@@ -143,6 +154,8 @@ def test_parse_args() -> None:
     assert main.parse_args(["--overwrite-in-place"]) == {"overwrite_in_place": True}
     assert main.parse_args(["--from-first"]) == {"from_first": True}
     assert main.parse_args(["--resolve-all-configs"]) == {"resolve_all_configs": True}
+    assert main.parse_args(["--lines-between-types", "0"]) == {"lines_between_types": 0}
+    assert main.parse_args(["--lbt", "0"]) == {"lines_between_types": 0}
 
 
 def test_ascii_art(capsys: pytest.CaptureFixture[str]) -> None:
@@ -195,6 +208,37 @@ sections=MADEUP
 
     with pytest.raises(SystemExit):
         main.main([str(python_file)])
+
+
+def test_invalid_settings_path(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    """A missing settings path is a user error, not a traceback."""
+    python_file = tmp_path / "file.py"
+    python_file.write_text("import os\n")
+
+    with pytest.raises(SystemExit) as error:
+        main.main([str(python_file), f"--settings-path={tmp_path / 'missing'}"])
+
+    # sys.exit() with a message: the interpreter prints it to stderr and exits 1
+    assert str(error.value.code).startswith("Error: isort was told to use the settings_path")
+    out, err = capsys.readouterr()
+    assert not out
+    assert not err
+
+
+def test_unknown_profile(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    """An unknown profile is a user error, not a traceback."""
+    python_file = tmp_path / "file.py"
+    python_file.write_text("import os\n")
+
+    with pytest.raises(SystemExit) as error:
+        main.main([str(python_file), "--profile=does_not_exist"])
+
+    assert str(error.value.code).startswith(
+        "Error: Specified profile of does_not_exist does not exist."
+    )
+    out, err = capsys.readouterr()
+    assert not out
+    assert not err
 
 
 def test_ran_against_root() -> None:
@@ -279,7 +323,7 @@ def test_main(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     assert json.loads(out)["virtual_env"] == str(tmp_path)
 
     # This should raise an error if an invalid settings path is provided
-    with pytest.raises(InvalidSettingsPath):
+    with pytest.raises(SystemExit) as exc_info:
         main.main(
             [
                 *base_args[2:],
@@ -288,6 +332,7 @@ def test_main(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
                 "/random-root-folder-that-cant-exist-right?",
             ]
         )
+    assert str(exc_info.value.code).startswith("Error: isort was told to use the settings_path")
 
     # Should be able to set settings path to a file
     config_file = tmp_path / ".isort.cfg"
@@ -629,7 +674,6 @@ from a import xyz
         """
 from a import xyz
 from z import abc
-
 import pandas
 import sys
 """
@@ -1485,3 +1529,16 @@ def test_cli_src_path_glob_pattern(
 
     assert str(service_a_src) in src_paths
     assert str(service_b_src) in src_paths
+
+
+@pytest.mark.parametrize("pattern", ["*/src/", "**/src/"])
+def test_cli_absolute_src_path_glob(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], pattern: str
+) -> None:
+    source = tmp_path / "service a" / "src"
+    source.mkdir(parents=True)
+    file = tmp_path / "file.py"
+    file.write_text("import os\n", "utf-8")
+    main.main([str(file), "--src", str(tmp_path / pattern), "--show-config"])
+    config = json.loads(capsys.readouterr().out)
+    assert config["src_paths"] == [str(source)]

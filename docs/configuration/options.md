@@ -1264,6 +1264,11 @@ Tells isort to honor noqa comments to enforce skipping those comments.
 
 Add an explicitly defined source path (modules within src paths have their imports automatically categorized as first_party). Glob expansion (`*` and `**`) is supported for this option.
 
+Glob patterns may be relative to the configuration directory or absolute. For
+example, `/workspace/libs/*/src` expands source directories outside the project
+containing the configuration. Absolute patterns expand from their filesystem
+root; a trailing separator restricts matches to directories.
+
 **Type:** List of Strings  
 **Default:** `()`  
 **Config default:** `[]`  

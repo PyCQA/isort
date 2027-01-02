@@ -85,9 +85,9 @@ def imperfect(tmp_path: Path) -> Path:
 def test_sort_file_with_bad_syntax(tmp_path: Path) -> None:
     tmp_file = tmp_path / "test_bad_syntax.py"
     tmp_file.write_text("""print('mismatching quotes")""", "utf8")
-    with pytest.warns(UserWarning):
+    with pytest.warns(UserWarning, match=".+ unable to sort due to existing syntax errors"):
         api.sort_file(tmp_file, atomic=True)
-    with pytest.warns(UserWarning):
+    with pytest.warns(UserWarning, match=".+ unable to sort due to existing syntax errors"):
         api.sort_file(tmp_file, atomic=True, write_to_stdout=True)
 
 
@@ -196,7 +196,7 @@ def test_find_imports_in_file(imperfect: Path) -> None:
 def test_find_imports_in_file_error(tmp_path: Path) -> None:
     test_path = tmp_path / "test_path.py"
     test_path.mkdir()
-    with pytest.warns(UserWarning):
+    with pytest.warns(UserWarning, match="Unable to parse file .+"):
         assert not list(api.find_imports_in_file(test_path))
 
 

@@ -17,7 +17,7 @@ def get_output(command: list[str]) -> str:
     :param str command: the command to run
     :returns: the stdout output of the command
     """
-    result = subprocess.run(command, stdout=subprocess.PIPE, check=True)  # nosec
+    result = subprocess.run(command, stdout=subprocess.PIPE, check=True)  # nosec  # noqa: S603
     return result.stdout.decode()
 
 

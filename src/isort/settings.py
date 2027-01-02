@@ -28,7 +28,7 @@ from .exceptions import (
     SortingFunctionDoesNotExist,
     UnsupportedSettings,
 )
-from .profiles import profiles as profiles
+from .profiles import profiles
 from .sections import DEFAULT as SECTION_DEFAULTS
 from .sections import FIRSTPARTY, FUTURE, LOCALFOLDER, STDLIB, THIRDPARTY
 from .utils import Trie
@@ -107,6 +107,18 @@ def _normalize_force_to_top(value: Any) -> tuple[str, ...]:
     if isinstance(value, (set, frozenset)):
         return tuple(sorted(value))
     return tuple(value)
+
+
+def _glob_src_path(path_root: Path, src_path: str | Path) -> Iterable[Path]:
+    pattern = Path(src_path)
+    if pattern.is_absolute():
+        path_root = Path(pattern.anchor)
+        relative_pattern = str(pattern.relative_to(path_root))
+        if str(src_path).endswith(("/", os.sep)):
+            relative_pattern += os.sep
+    else:
+        relative_pattern = str(src_path)
+    return path_root.glob(relative_pattern)
 
 
 _STR_BOOLEAN_MAPPING = {
@@ -262,7 +274,6 @@ class _Config:
         if self.force_alphabetical_sort:
             object.__setattr__(self, "force_alphabetical_sort_within_sections", True)
             object.__setattr__(self, "no_sections", True)
-            object.__setattr__(self, "lines_between_types", 1)
             object.__setattr__(self, "from_first", True)
         if self.wrap_length > self.line_length:
             raise ValueError(
@@ -277,6 +288,15 @@ class _Config:
 _DEFAULT_SETTINGS = {**asdict(_Config()), "source": "defaults"}
 
 
+def _normalize_derived_overrides(overrides: dict[str, Any]) -> dict[str, Any]:
+    """Normalize explicit frozenset-valued overrides for a derived configuration."""
+    normalized = overrides.copy()
+    for key, value in overrides.items():
+        if isinstance(_DEFAULT_SETTINGS.get(key), frozenset):
+            normalized[key] = frozenset(_as_list(value) if isinstance(value, str) else value)
+    return normalized
+
+
 class Config(_Config):
     def __init__(
         self,
@@ -285,6 +305,7 @@ class Config(_Config):
         config: _Config | None = None,
         **config_overrides: Any,
     ):
+        """Load settings sources or derive from a configuration with explicit overrides."""
         self._known_patterns: list[tuple[Pattern[str], str]] | None = None
         self._section_comments: tuple[str, ...] | None = None
         self._section_comments_end: tuple[str, ...] | None = None
@@ -295,7 +316,7 @@ class Config(_Config):
 
         if config:
             config_vars = asdict(config).copy()
-            config_vars.update(config_overrides)
+            config_vars.update(_normalize_derived_overrides(config_overrides))
             config_vars["force_to_top"] = _normalize_force_to_top(config_vars["force_to_top"])
             config_vars["py_version"] = config_vars["py_version"].replace("py", "")
             super().__init__(**config_vars)
@@ -456,7 +477,9 @@ class Config(_Config):
             src_paths: list[Path] = []
             for src_path in combined_config.get("src_paths", ()):
                 full_paths = (
-                    path_root.glob(src_path) if "*" in str(src_path) else [path_root / src_path]
+                    _glob_src_path(path_root, src_path)
+                    if "*" in str(src_path)
+                    else [path_root / src_path]
                 )
                 for path in full_paths:
                     if path not in src_paths:
@@ -527,8 +550,10 @@ class Config(_Config):
     def _check_folder_git_ls_files(self, folder: str) -> Path | None:
         env = {**os.environ, "LANG": "C.UTF-8"}
         try:
-            topfolder_result = subprocess.check_output(  # nosec # skipcq: PYL-W1510
-                ["git", "-C", folder, "rev-parse", "--show-toplevel"], encoding="utf-8", env=env
+            topfolder_result = subprocess.check_output(  # nosec # skipcq: PYL-W1510  # noqa: S603
+                ["git", "-C", folder, "rev-parse", "--show-toplevel"],  # noqa: S607
+                encoding="utf-8",
+                env=env,
             )
         except subprocess.CalledProcessError:
             return None
@@ -537,8 +562,8 @@ class Config(_Config):
 
         # files committed to git
         tracked_files = (
-            subprocess.check_output(  # nosec # skipcq: PYL-W1510
-                ["git", "-C", str(git_folder), "ls-files", "-z"],
+            subprocess.check_output(  # nosec # skipcq: PYL-W1510  # noqa: S603
+                ["git", "-C", str(git_folder), "ls-files", "-z"],  # noqa: S607
                 encoding="utf-8",
                 env=env,
             )
@@ -547,8 +572,16 @@ class Config(_Config):
         )
         # files that haven't been committed yet, but aren't ignored
         tracked_files_others = (
-            subprocess.check_output(  # nosec # skipcq: PYL-W1510
-                ["git", "-C", str(git_folder), "ls-files", "-z", "--others", "--exclude-standard"],
+            subprocess.check_output(  # nosec # skipcq: PYL-W1510  # noqa: S603
+                [  # noqa: S607
+                    "git",
+                    "-C",
+                    str(git_folder),
+                    "ls-files",
+                    "-z",
+                    "--others",
+                    "--exclude-standard",
+                ],
                 encoding="utf-8",
                 env=env,
             )
@@ -745,7 +778,7 @@ def _compile_known_patterns(
     patterns: tuple[str, ...], placement: str
 ) -> tuple[tuple[Pattern[str], str], ...]:
     return tuple(
-        (re.compile("^" + pattern.replace("*", ".*").replace("?", ".?") + "$"), placement)
+        (re.compile("^" + pattern.replace("*", ".*").replace("?", ".") + "$"), placement)
         for pattern in patterns
     )
 
@@ -985,7 +1018,7 @@ def _as_bool(value: object) -> bool:
     try:
         return _STR_BOOLEAN_MAPPING[str(value).lower()]
     except KeyError:
-        raise ValueError(f"invalid truth value {value}")
+        raise ValueError(f"invalid truth value {value}") from None
 
 
 def entry_points(group: str) -> "EntryPoints":
