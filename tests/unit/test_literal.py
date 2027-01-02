@@ -1,3 +1,5 @@
+import ast
+
 import pytest
 
 import isort
@@ -23,6 +25,39 @@ def test_invalid_sort_type() -> None:
 
 def test_value_assignment_assignments() -> None:
     assert isort.literal.assignment("b = 1\na = 2\n", "assignments", "py") == "a = 2\nb = 1\n"
+
+
+@pytest.mark.parametrize("line_separator", ["\n", "\r\n", "\r"])
+@pytest.mark.parametrize("terminated", [False, True])
+def test_assignments_line_separators(line_separator: str, terminated: bool) -> None:
+    code = line_separator.join(["b = 1", "a = 2"]) + (line_separator if terminated else "")
+    expected = line_separator.join(["a = 2", "b = 1", ""])
+
+    result = isort.literal.assignment(code, "assignments", "py")
+
+    assert result == expected
+    ast.parse(result)
+
+
+@pytest.mark.parametrize("line_separator", ["\n", "\r\n"])
+@pytest.mark.parametrize("indent", ["", "    "])
+@pytest.mark.parametrize("terminated", [False, True])
+def test_sort_assignment_block_at_eof(line_separator: str, indent: str, terminated: bool) -> None:
+    prefix = ["class C:"] if indent else []
+    code = line_separator.join(
+        [*prefix, f"{indent}# isort: assignments", f"{indent}b = 1", f"{indent}a = 2"]
+    ) + (line_separator if terminated else "")
+    expected = line_separator.join(
+        [*prefix, f"{indent}# isort: assignments", f"{indent}a = 2", f"{indent}b = 1", ""]
+    )
+    ast.parse(code)
+
+    result = isort.code(code)
+
+    assert result == expected
+    ast.parse(result)
+    assert isort.code(result) == result
+    assert isort.check_code(result)
 
 
 def test_assignments_invalid_section() -> None:
