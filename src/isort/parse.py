@@ -249,18 +249,28 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
                 out_lines.append(raw_line)
                 out_lines.extend(in_lines[statement_index:index])
                 continue
+            # Every name read so far, to tell a line that holds just the alias of a wrapped
+            # `X as` apart from a line that imports a plain name.
+            names = list(line_parts)
             for extra_line in extra_lines:
                 raw_lines.append(extra_line.line)
+                stripped_line = strip_syntax(extra_line.line).strip()
                 # If during parsing of the continuation lines we encounter a comment, we record it.
                 if extra_line.comment is not None:
                     comments.append(extra_line.comment)
-                    stripped_line = strip_syntax(extra_line.line).strip()
                     if (
                         type_of_import is _ImportType.FROM
                         and stripped_line
                         and " " not in stripped_line.replace(" as ", "")
                     ):
-                        nested_comments[stripped_line] = extra_line.comment
+                        comment_key = stripped_line
+                        if " " not in stripped_line and len(names) > 1 and names[-1] == "as":
+                            aliased_name = names[-2]
+                            # A redundant alias that gets dropped leaves a plain import.
+                            if aliased_name != stripped_line or not config.remove_redundant_aliases:
+                                comment_key = f"{aliased_name} as {stripped_line}"
+                        nested_comments[comment_key] = extra_line.comment
+                names.extend(stripped_line.split())
 
             # Preserve original formatting when semicolons appear in import_string but not statement
             if ";" in import_string.split("#")[0] and ";" not in statement.split("#")[0]:
@@ -381,9 +391,17 @@ def file_contents(contents: str, config: Config = DEFAULT_CONFIG) -> ParsedConte
 
                 root = imports[placed_module]["lazy_from" if is_lazy else "from"]
                 for import_name in just_imports:
+                    comment_key = import_name
+                    if import_name not in direct_imports and not config.remove_redundant_aliases:
+                        # Only imported under an alias: a comment found under the bare name
+                        # comes from a continuation line holding just the alias, so for
+                        # `X as X` it belongs to that aliased import.
+                        if import_name not in as_map["from"][f"{import_from}.{import_name}"]:
+                            continue
+                        comment_key = f"{import_name} as {import_name}"
                     associated_comment = nested_comments.get(import_name)
                     if associated_comment is not None:
-                        categorized_comments["nested"].setdefault(import_from, {})[import_name] = (
+                        categorized_comments["nested"].setdefault(import_from, {})[comment_key] = (
                             associated_comment
                         )
                         if associated_comment in comments:  # pragma: no branch
