@@ -82,13 +82,13 @@ def test_force_sort_within_sections_uses_logical_import_lines_issue_1985() -> No
     source = """from package import aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa88
 from package import bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb89
 from package import cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc88
-"""
+"""  # noqa: E501
     expected = """from package import aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa88
 from package import (
     bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb89,
 )
 from package import cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc88
-"""
+"""  # noqa: E501
     assert (
         isort.code(source, profile="black", force_single_line=True, force_sort_within_sections=True)
         == expected
@@ -98,7 +98,7 @@ from package import cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 from package import (  # noqa
     zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz89,
 )
-"""
+"""  # noqa: E501
     assert (
         isort.code(source, profile="black", force_single_line=True, force_sort_within_sections=True)
         == source
@@ -483,8 +483,8 @@ import quux
 
 
 def test_comments_should_cause_wrapping_on_long_lines_black_mode_issue_1219() -> None:
-    """Tests to ensure if isort encounters a single import line which is made too long with a comment
-    it is wrapped when using black profile.
+    """Tests to ensure if isort encounters a single import line which is made too long with a
+    comment it is wrapped when using black profile.
     See: https://github.com/pycqa/isort/issues/1219
     """
     assert isort.check_code(
@@ -638,7 +638,7 @@ def test_combine_as_force_single_line_keeps_aliased_import_comments_issue_2094()
 from other_module import other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
 from some_module import the_function as some_function  # type: ignore
 from some_other_module import another_function as yet_another_function  # type: ignore [import]  # pylint: disable=no-name-in-module
-"""
+"""  # noqa: E501
     expected_output = """
 from other_module import \\
     other_function  # type: ignore [import]  # pylint: disable=no-name-in-module
@@ -832,7 +832,7 @@ def test_isort_doesnt_misplace_comments_issue_1431() -> None:
 from com.my_lovely_company.my_lovely_team.my_lovely_project.my_lovely_component import (
     MyLovelyCompanyTeamProjectComponent as component,  # DRY
 )
-"""
+"""  # noqa: E501
     assert isort.code(input_text, profile="black") == input_text
 
 
@@ -2924,7 +2924,7 @@ def test_noqa_added_to_long_as_import_with_opening_line_comment_issue_2093() -> 
         "  # type: ignore\n"
     )
 
-    # NOQA mode: the opening-line comment comes first, # NOQA is appended after it.
+    # Test NOQA mode: the opening-line comment comes first, the NOQA marker is appended after it.
     first_pass = isort.code(to_sort, multi_line_output=7, use_parentheses=True, line_length=40)
     assert first_pass == (
         "from my_package.my_module import super_long_file_name as super_long_alias"
@@ -2938,7 +2938,7 @@ def test_noqa_added_to_long_as_import_with_opening_line_comment_issue_2093() -> 
         "    super_long_file_name as super_long_alias)\n"
     )
 
-    # With ignore_comments the opening-line comment is stripped, leaving # NOQA.
+    # With ignore_comments the opening-line comment is stripped, leaving the NOQA marker.
     ignored_pass = isort.code(
         to_sort,
         multi_line_output=7,
@@ -3145,7 +3145,10 @@ def test_hanging_indent_with_parentheses_keeps_syntax_out_of_trailing_comments()
         for line_length in (40, 79, 88):
             for source in (
                 "from a import b, c  # trailing\nfrom a import d\n",
-                "from mypkg.submodule import alpha, beta, gamma, delta, epsilon, zeta  # noqa: F401\n",
+                (
+                    "from mypkg.submodule import alpha, beta, gamma, delta, epsilon, "
+                    "zeta  # noqa: F401\n"
+                ),
                 "from mypkg.sub import alpha, beta, gamma, delta, epsilon  # type: ignore\n",
             ):
                 for trailing_comma in (False, True):
@@ -3358,6 +3361,58 @@ def test_float_to_top_keeps_indented_semicolon_imports_in_place() -> None:
     )
 
 
+def test_add_imports_is_idempotent_with_isort_off_issue_2799() -> None:
+    """``add_imports`` must not be injected into a ``# isort: off`` region.
+
+    Lines inside the region are never parsed as imports, so an import written there is not
+    recognised as already present, and was added again on every run.
+    """
+    disabled = "# isort: off\nimport b\nimport a\n# isort: on\n"
+    first_pass = isort.code(disabled, add_imports=["import foo"])
+    assert first_pass.count("import foo") == 1
+    assert disabled in first_pass  # the disabled region is left untouched
+    assert isort.code(first_pass, add_imports=["import foo"]) == first_pass
+    assert isort.check_code(first_pass, add_imports=["import foo"])
+
+    # The region does not have to open the file.
+    with_leading_import = "import os\n\n# isort: off\nimport b\nimport a\n# isort: on\n"
+    first_pass = isort.code(with_leading_import, add_imports=["import foo"])
+    assert first_pass.count("import foo") == 1
+    assert "# isort: off\nimport b\nimport a\n# isort: on\n" in first_pass
+    assert isort.code(first_pass, add_imports=["import foo"]) == first_pass
+
+
+def test_add_imports_after_isort_on_near_top_of_file_issue_2799() -> None:
+    """``# isort: on`` within the first lines must still switch isort back on.
+
+    There it is also read as part of the top-of-file comment, which used to skip the check that
+    ends the disabled region, so isort stayed off (and dropped ``add_imports``) for the whole file.
+    """
+    assert isort.code("# isort: off\nimport b\n# isort: on\nimport d\nimport c\n") == (
+        "# isort: off\nimport b\n# isort: on\nimport c\nimport d\n"
+    )
+    assert isort.code("# isort: off\n# isort: on\nimport d\nimport c\n") == (
+        "# isort: off\n# isort: on\nimport c\nimport d\n"
+    )
+
+    for source in (
+        "# isort: off\nimport b\n# isort: on\nimport c\n",
+        "# isort: off\nimport b\n# isort: on\nx = 1\n",
+        "# isort: off\nimport b\n# isort: on\n\nimport c\n",
+        '"""doc"""\n# isort: off\nimport b\n# isort: on\nimport c\n',
+    ):
+        first_pass = isort.code(source, add_imports=["import foo"])
+        assert first_pass.count("import foo") == 1, source
+        assert "# isort: off\nimport b\n# isort: on\n" in first_pass, source
+        assert isort.code(first_pass, add_imports=["import foo"]) == first_pass, source
+
+
+def test_add_imports_is_not_added_to_a_file_that_stays_off_issue_2799() -> None:
+    """A file whose ``# isort: off`` region is never switched back on is left entirely alone."""
+    source = "# isort: off\nimport b\nimport a\n"
+    assert isort.code(source, add_imports=["import foo"]) == source
+
+
 def test_lines_before_imports_keeps_import_after_indented_block() -> None:
     """A top-level import that follows an indented import block must not be dropped
     when ``lines_before_imports`` is set.
@@ -3464,6 +3519,36 @@ def test_isort_assignments_in_an_indented_block_keeps_its_indentation() -> None:
     """The sorted assignments were indented a second time, which broke the code."""
     test_input = "class C:\n    # isort: assignments\n    b = 1\n    a = 2\n"
     assert isort.code(test_input) == "class C:\n    # isort: assignments\n    a = 2\n    b = 1\n"
+
+
+def test_sorting_an_empty_set_preserves_its_type() -> None:
+    code = "# isort: set\nvalues = set()\n"
+    assert isort.code(code) == code
+
+
+@pytest.mark.parametrize("include_trailing_comma", [False, True])
+@pytest.mark.parametrize(
+    ("sort_type", "literal"),
+    [
+        ("list", "[]"),
+        ("unique-list", "[]"),
+        ("tuple", "()"),
+        ("unique-tuple", "()"),
+        ("dict", "{}"),
+        ("set", "set()"),
+    ],
+)
+def test_empty_collections_do_not_wrap(
+    sort_type: str, literal: str, include_trailing_comma: bool
+) -> None:
+    code = f"# isort: {sort_type}\nvalues = {literal}\n"
+    assert isort.code(code, line_length=10, include_trailing_comma=include_trailing_comma) == code
+
+
+def test_empty_reexports_do_not_get_a_lone_comma() -> None:
+    code = "__all__ = []\n"
+    result = isort.code(code, sort_reexports=True, line_length=10, include_trailing_comma=True)
+    assert result == code
 
 
 def test_a_bare_hash_survives_a_wrapped_import_line() -> None:

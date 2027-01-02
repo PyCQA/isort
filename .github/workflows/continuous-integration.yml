@@ -14,6 +14,10 @@ permissions:
 env:
   DEFAULT_PYTHON: "3.14"
 
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   lint:
     name: Lint
@@ -35,7 +39,7 @@ jobs:
 
       - &setup-uv
         name: Install UV
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           version-file: "pyproject.toml"

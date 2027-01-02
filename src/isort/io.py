@@ -21,8 +21,8 @@ class File:
     def detect_encoding(filename: str | Path, readline: Callable[[], bytes]) -> str:
         try:
             return tokenize.detect_encoding(readline)[0]
-        except Exception:
-            raise UnsupportedEncoding(filename)
+        except Exception as exc:
+            raise UnsupportedEncoding(filename) from exc
 
     @staticmethod
     def from_contents(contents: str, filename: str) -> "File":
