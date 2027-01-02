@@ -39,8 +39,8 @@ from .exceptions import (
 )
 from .format import ask_whether_to_apply_changes_to_file, create_terminal_printer, show_unified_diff
 from .io import File
-from .place import module as place_module  # noqa: F401
-from .place import module_with_reason as place_module_with_reason  # noqa: F401
+from .place import module as place_module
+from .place import module_with_reason as place_module_with_reason
 from .settings import CYTHON_EXTENSIONS, DEFAULT_CONFIG, Config
 
 
@@ -193,7 +193,7 @@ def sort_stream(
             compile(file_content, content_source, "exec", flags=0, dont_inherit=True)
         except SyntaxError:
             if extension not in CYTHON_EXTENSIONS:
-                raise ExistingSyntaxErrors(content_source)
+                raise ExistingSyntaxErrors(content_source) from None
             if config.verbose:
                 warn(
                     f"{content_source} Python AST errors found but ignored due to Cython extension",
@@ -213,7 +213,7 @@ def sort_stream(
             raise_on_skip=raise_on_skip,
         )
     except FileSkipComment:
-        raise FileSkipComment(content_source)
+        raise FileSkipComment(content_source) from None
 
     if config.atomic:
         _internal_output.seek(0)
@@ -221,7 +221,7 @@ def sort_stream(
             compile(_internal_output.read(), content_source, "exec", flags=0, dont_inherit=True)
         except SyntaxError:  # pragma: no cover
             if extension not in CYTHON_EXTENSIONS:
-                raise IntroducedSyntaxErrors(content_source)
+                raise IntroducedSyntaxErrors(content_source) from None
             if config.verbose:
                 warn(
                     f"{content_source} Python AST errors found but ignored due to Cython extension",

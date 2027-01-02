@@ -110,7 +110,7 @@ FLAGS = flags.FLAGS
 flags.DEFINE_bool("jax_disable_jit", bool_env("JAX_DISABLE_JIT", False),
                   "Disable JIT compilation and just call original Python.")
 
-''',
+''',  # noqa: E501
         '''# coding=utf-8
 # Copyright 2018 Google LLC
 #
@@ -228,7 +228,7 @@ FLAGS = flags.FLAGS
 flags.DEFINE_bool("jax_disable_jit", bool_env("JAX_DISABLE_JIT", False),
                   "Disable JIT compilation and just call original Python.")
 
-''',
+''',  # noqa: E501
     )
 
 

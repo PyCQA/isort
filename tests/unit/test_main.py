@@ -99,15 +99,27 @@ def test_filter_files_keeps_directory_arguments(tmp_path: Path, extension: str) 
 def test_sort_imports(tmp_path: Path) -> None:
     tmp_file = tmp_path / "file.py"
     tmp_file.write_text("import os, sys\n")
-    assert main.sort_imports(str(tmp_file), DEFAULT_CONFIG, check=True).incorrectly_sorted  # type: ignore # noqa
+    assert main.sort_imports(  # type: ignore[union-attr]
+        str(tmp_file),
+        DEFAULT_CONFIG,
+        check=True,
+    ).incorrectly_sorted
     main.sort_imports(str(tmp_file), DEFAULT_CONFIG)
-    assert not main.sort_imports(str(tmp_file), DEFAULT_CONFIG, check=True).incorrectly_sorted  # type: ignore # noqa
+    assert not main.sort_imports(  # type: ignore[union-attr]
+        str(tmp_file),
+        DEFAULT_CONFIG,
+        check=True,
+    ).incorrectly_sorted
 
     skip_config = Config(skip=["file.py"])
-    assert main.sort_imports(  # type: ignore
+    assert main.sort_imports(  # type: ignore[union-attr]
         str(tmp_file), config=skip_config, check=True, disregard_skip=False
     ).skipped
-    assert main.sort_imports(str(tmp_file), config=skip_config, disregard_skip=False).skipped  # type: ignore # noqa
+    assert main.sort_imports(  # type: ignore[union-attr]
+        str(tmp_file),
+        config=skip_config,
+        disregard_skip=False,
+    ).skipped
 
 
 @pytest.mark.skipif(reason="Can't use these mocks in mypyc-compiled code.", condition=_IS_COMPILED)
@@ -142,6 +154,8 @@ def test_parse_args() -> None:
     assert main.parse_args(["--overwrite-in-place"]) == {"overwrite_in_place": True}
     assert main.parse_args(["--from-first"]) == {"from_first": True}
     assert main.parse_args(["--resolve-all-configs"]) == {"resolve_all_configs": True}
+    assert main.parse_args(["--lines-between-types", "0"]) == {"lines_between_types": 0}
+    assert main.parse_args(["--lbt", "0"]) == {"lines_between_types": 0}
 
 
 def test_ascii_art(capsys: pytest.CaptureFixture[str]) -> None:
@@ -660,7 +674,6 @@ from a import xyz
         """
 from a import xyz
 from z import abc
-
 import pandas
 import sys
 """

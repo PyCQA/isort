@@ -96,6 +96,7 @@ def test_fuzz_skip_line(line: str, in_quote: str, needs_import: bool) -> None:
         ("from..cimport a", "from .. cimport a"),
         ("from . import a", "from . import a"),
         ("from.import a", "from . import a"),
+        ("from.import*", "from . import *"),
         ("from..import a", "from .. import a"),
         ("import *", "import *"),
         ("import*", "import *"),

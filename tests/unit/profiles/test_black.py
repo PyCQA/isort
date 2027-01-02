@@ -49,7 +49,7 @@ def black_test(
 
 
 def test_black_snippet_one() -> None:
-    """Test consistent code formatting between isort and black for code snippet from black repository.
+    """Test consistent code formatting between isort and black for code snippet from black repo.
     See: https://github.com/psf/black/blob/master/tests/test_black.py
     """
     black_test(
@@ -163,7 +163,7 @@ DEFAULT_MODE = black.FileMode(experimental_string_processing=True)
 
 
 def test_black_snippet_two() -> None:
-    """Test consistent code formatting between isort and black for code snippet from black repository.
+    """Test consistent code formatting between isort and black for code snippet from black repo.
     See: https://github.com/psf/black/blob/master/tests/test_primer.py
     """
     black_test(
@@ -238,7 +238,7 @@ Black didn't work
 
 
 def test_black_snippet_three() -> None:
-    """Test consistent code formatting between isort and black for code snippet from black repository.
+    """Test consistent code formatting between isort and black for code snippet from black repo.
     See: https://github.com/psf/black/blob/master/src/black/__init__.py
     """
     black_test(

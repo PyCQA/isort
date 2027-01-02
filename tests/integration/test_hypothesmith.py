@@ -7,6 +7,7 @@ from hypothesis import strategies as st
 from hypothesmith import from_grammar, from_node
 
 import isort
+import isort.profiles
 
 
 def _as_config(kw: dict[str, Any]) -> isort.Config:
@@ -62,7 +63,7 @@ def configs(**force_strategies: st.SearchStrategy) -> st.SearchStrategy:
         "indent": st.integers(0, 20).map(lambda n: n * " "),
         "default_section": st.sampled_from(sorted(isort.settings.KNOWN_SECTION_MAPPING)),
         "force_grid_wrap": st.integers(0, 20),
-        "profile": st.sampled_from(sorted(isort.settings.profiles)),
+        "profile": st.sampled_from(sorted(isort.profiles.profiles)),
         "py_version": st.sampled_from(("auto", *isort.settings.VALID_PY_TARGETS)),
     }
     kwargs = {**inferred_kwargs, **specific, **force_strategies}

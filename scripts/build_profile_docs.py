@@ -16,7 +16,7 @@ common projects and code styles.
 
 To use any of the listed profiles, use `isort --profile PROFILE_NAME` from the command line, or `profile=PROFILE_NAME` in your configuration file.
 
-"""
+"""  # noqa: E501
 
 
 def format_profile(profile_name: str, profile: dict[str, Any]) -> str:
@@ -30,7 +30,7 @@ def format_profile(profile_name: str, profile: dict[str, Any]) -> str:
 
 
 def document_text() -> str:
-    return f"{HEADER}{''.join(format_profile(profile_name, profile) for profile_name, profile in profiles.items())}"
+    return f"{HEADER}{''.join(format_profile(name, profile) for name, profile in profiles.items())}"
 
 
 def write_document():

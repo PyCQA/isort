@@ -28,7 +28,7 @@ from .exceptions import (
     SortingFunctionDoesNotExist,
     UnsupportedSettings,
 )
-from .profiles import profiles as profiles
+from .profiles import profiles
 from .sections import DEFAULT as SECTION_DEFAULTS
 from .sections import FIRSTPARTY, FUTURE, LOCALFOLDER, STDLIB, THIRDPARTY
 from .utils import Trie
@@ -274,7 +274,6 @@ class _Config:
         if self.force_alphabetical_sort:
             object.__setattr__(self, "force_alphabetical_sort_within_sections", True)
             object.__setattr__(self, "no_sections", True)
-            object.__setattr__(self, "lines_between_types", 1)
             object.__setattr__(self, "from_first", True)
         if self.wrap_length > self.line_length:
             raise ValueError(
@@ -551,8 +550,10 @@ class Config(_Config):
     def _check_folder_git_ls_files(self, folder: str) -> Path | None:
         env = {**os.environ, "LANG": "C.UTF-8"}
         try:
-            topfolder_result = subprocess.check_output(  # nosec # skipcq: PYL-W1510
-                ["git", "-C", folder, "rev-parse", "--show-toplevel"], encoding="utf-8", env=env
+            topfolder_result = subprocess.check_output(  # nosec # skipcq: PYL-W1510  # noqa: S603
+                ["git", "-C", folder, "rev-parse", "--show-toplevel"],  # noqa: S607
+                encoding="utf-8",
+                env=env,
             )
         except subprocess.CalledProcessError:
             return None
@@ -561,8 +562,8 @@ class Config(_Config):
 
         # files committed to git
         tracked_files = (
-            subprocess.check_output(  # nosec # skipcq: PYL-W1510
-                ["git", "-C", str(git_folder), "ls-files", "-z"],
+            subprocess.check_output(  # nosec # skipcq: PYL-W1510  # noqa: S603
+                ["git", "-C", str(git_folder), "ls-files", "-z"],  # noqa: S607
                 encoding="utf-8",
                 env=env,
             )
@@ -571,8 +572,16 @@ class Config(_Config):
         )
         # files that haven't been committed yet, but aren't ignored
         tracked_files_others = (
-            subprocess.check_output(  # nosec # skipcq: PYL-W1510
-                ["git", "-C", str(git_folder), "ls-files", "-z", "--others", "--exclude-standard"],
+            subprocess.check_output(  # nosec # skipcq: PYL-W1510  # noqa: S603
+                [  # noqa: S607
+                    "git",
+                    "-C",
+                    str(git_folder),
+                    "ls-files",
+                    "-z",
+                    "--others",
+                    "--exclude-standard",
+                ],
                 encoding="utf-8",
                 env=env,
             )
@@ -1009,7 +1018,7 @@ def _as_bool(value: object) -> bool:
     try:
         return _STR_BOOLEAN_MAPPING[str(value).lower()]
     except KeyError:
-        raise ValueError(f"invalid truth value {value}")
+        raise ValueError(f"invalid truth value {value}") from None
 
 
 def entry_points(group: str) -> "EntryPoints":
