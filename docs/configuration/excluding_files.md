@@ -42,6 +42,11 @@ syntax, rather than regular expressions:
 Because `*` can match directory separators, `docs/*` also matches
 `docs/nested/example.py`; a separate `**` pattern is not needed for that case.
 
+Extended glob syntax such as `!(ab|cd|ef)`, `{a,b}`, or `+(...)` is not part of
+`fnmatch` and is not interpreted by `skip_glob`. A pattern containing those
+characters is matched literally. To exclude a set of paths, list each pattern
+explicitly.
+
 ## Explicit file arguments
 
 By default, a file passed directly on the command line is processed even if it
