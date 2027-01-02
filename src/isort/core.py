@@ -285,6 +285,8 @@ def process(
             if (
                 (index == 0 or (index in {1, 2} and not contains_imports))
                 and stripped_line.startswith("#")
+                # A comment below a section heading belongs to the imports, not to the file.
+                and not import_section.lstrip().startswith(config.section_comments)
                 and not stripped_line.startswith(PYLINT_DISABLE_NEXT_COMMENT)
                 and stripped_line not in config.section_comments
                 and stripped_line not in CODE_SORT_COMMENTS
