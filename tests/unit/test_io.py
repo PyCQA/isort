@@ -9,6 +9,23 @@ from isort.exceptions import UnsupportedEncoding
 
 
 class TestFile:
+    @pytest.mark.parametrize("line_ending", ["\n", "\r\n", "\r"])
+    def test_from_contents_universal_newlines(self, tmp_path: Path, line_ending: str) -> None:
+        lines = [f"{line}{line_ending}" for line in ["# comment", "import b", "import a"]]
+        code = "".join(lines)
+        path = tmp_path / "imports.py"
+        path.write_bytes(code.encode())
+        file_obj = io.File.from_contents(code, filename=str(path))
+        try:
+            assert file_obj.stream.readlines() == lines
+            file_obj.stream.seek(0)
+            assert file_obj.stream.read() == code
+            file_obj.stream.seek(0)
+            with io.File.read(path) as disk_file:
+                assert file_obj.stream.readlines() == disk_file.stream.readlines()
+        finally:
+            file_obj.stream.close()
+
     @pytest.mark.skipif(sys.platform == "win32", reason="Can't run file encoding test in AppVeyor")
     def test_read(self, tmp_path: Path) -> None:
         test_file_content = """# -*- encoding: ascii -*-

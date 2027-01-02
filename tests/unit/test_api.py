@@ -15,6 +15,66 @@ fixed_content = "import a\nimport b\n"
 fixed_diff = "+import a\n import b\n-import a\n"
 
 
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n", "\r"])
+@pytest.mark.parametrize("atomic", [False, True])
+@pytest.mark.parametrize("header", ["# comment", "x = 1"])
+def test_sort_code_universal_newlines(line_ending: str, atomic: bool, header: str) -> None:
+    code = line_ending.join([header, "import b", "import a", ""])
+    expected = line_ending.join([header, "import a", "import b", ""])
+
+    result = api.sort_code_string(code, atomic=atomic)
+
+    assert result == expected
+    assert api.sort_code_string(result, atomic=atomic) == result
+
+
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n", "\r"])
+@pytest.mark.parametrize("atomic", [False, True])
+@pytest.mark.parametrize("with_diff", [False, True])
+def test_check_code_universal_newlines(line_ending: str, atomic: bool, with_diff: bool) -> None:
+    code = line_ending.join(["# comment", "import b", "import a", ""])
+    expected = line_ending.join(["# comment", "import a", "import b", ""])
+    diff = StringIO()
+
+    assert not api.check_code_string(code, atomic=atomic, show_diff=diff if with_diff else False)
+    assert api.check_code_string(expected, atomic=atomic, show_diff=diff if with_diff else False)
+    if with_diff:
+        assert "+import a" in diff.getvalue()
+        assert "-import a" in diff.getvalue()
+
+
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n", "\r"])
+@pytest.mark.parametrize("atomic", [False, True])
+def test_sort_stream_diff_universal_newlines(line_ending: str, atomic: bool) -> None:
+    code = line_ending.join(["# comment", "import b", "import a", ""])
+    diff = StringIO()
+
+    assert api.sort_stream(StringIO(code, newline=""), StringIO(), show_diff=diff, atomic=atomic)
+    assert "+import a" in diff.getvalue()
+    assert "-import a" in diff.getvalue()
+
+
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n", "\r"])
+@pytest.mark.parametrize("atomic", [False, True])
+def test_sort_file_universal_newline_buffers(
+    tmp_path: Path, line_ending: str, atomic: bool
+) -> None:
+    path = tmp_path / "imports.py"
+    path.write_bytes(line_ending.join(["# comment", "import b", "import a", ""]).encode())
+    expected = line_ending.join(["# comment", "import a", "import b", ""]).encode()
+
+    assert api.sort_file(path, atomic=atomic)
+    assert path.read_bytes() == expected
+    assert api.check_file(path, atomic=atomic)
+
+
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n", "\r"])
+def test_find_imports_universal_newlines(line_ending: str) -> None:
+    code = line_ending.join(["# comment", "import b", "import a", ""])
+
+    assert [item.module for item in api.find_imports_in_code(code)] == ["b", "a"]
+
+
 @pytest.fixture
 def imperfect(tmp_path: Path) -> Path:
     imperfect_file = tmp_path / "test_needs_changes.py"
