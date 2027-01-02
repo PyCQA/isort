@@ -183,7 +183,7 @@ def test_isort_warns_when_known_sections_dont_match_issue_1331() -> None:
         )
         == "ROBOTLOCOMOTION_UPSTREAM"
     )
-    with pytest.warns(UserWarning):
+    with pytest.warns(UserWarning, match=".+is not included in `sections` config option.+"):
         assert (
             isort.place_module(
                 "bot_core",
@@ -194,7 +194,7 @@ def test_isort_warns_when_known_sections_dont_match_issue_1331() -> None:
             )
             == "THIRDPARTY"
         )
-    with pytest.warns(UserWarning):
+    with pytest.warns(UserWarning, match=".+is not included in `sections` config option.+"):
         assert (
             isort.place_module(
                 "bot_core", config=Config(known_robotlocomotion_upstream=["bot_core"])
@@ -611,7 +611,7 @@ def test_isort_should_warn_on_empty_custom_config_issue_1433(tmp_path: Path) -> 
 quiet = true
 """
     )
-    with pytest.warns(UserWarning):
+    with pytest.warns(UserWarning, match=".+ but no configuration was found inside.+"):
         assert not Config(settings_file=str(settings_file)).quiet
 
     settings_file.write_text(
